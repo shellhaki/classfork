@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -128,53 +129,53 @@ func classOf(code codes.Code) Class {
 	}
 }
 
-// detailType is the full name of the first error detail, such as
-// virtax.machine.NoSuchMachine, or empty when there is none.
+// detailType is the full name of the first error detail, read from its type
+// URL, so that a type this package has no code for still has its name.
 func detailType(err error) string {
-	st, ok := status.FromError(err)
-	if !ok {
+	detail := firstDetail(err)
+	if detail == nil {
 		return ""
 	}
-	for _, detail := range st.Details() {
-		if packed, ok := detail.(*anypb.Any); ok {
-			return strings.TrimPrefix(packed.GetTypeUrl(), "type.googleapis.com/")
-		}
-		if msg, ok := detail.(proto.Message); ok {
-			return string(msg.ProtoReflect().Descriptor().FullName())
-		}
-	}
-	return ""
+	return string(detail.MessageName())
 }
 
-func detailFields(err error) map[string]any {
+func firstDetail(err error) *anypb.Any {
 	st, ok := status.FromError(err)
-	if !ok {
+	if !ok || len(st.Proto().GetDetails()) == 0 {
 		return nil
 	}
-	for _, detail := range st.Details() {
-		var msg proto.Message
-		if packed, ok := detail.(*anypb.Any); ok {
-			unpacked, err := anypb.UnmarshalNew(packed, proto.UnmarshalOptions{})
-			if err != nil {
-				return nil
-			}
-			msg = unpacked
-		} else if direct, ok := detail.(proto.Message); ok {
-			msg = direct
-		} else {
-			continue
-		}
-		fields := map[string]any{}
-		msg.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, value protoreflect.Value) bool {
-			fields[string(fd.Name())] = fieldValue(fd, value)
-			return true
-		})
-		if len(fields) == 0 {
-			return nil
-		}
-		return fields
+	return st.Proto().GetDetails()[0]
+}
+
+// detailFields are the fields of the first error detail. virtax passes on
+// failures of its init under init's name; the control API declares the same
+// messages in its inside service, which is where they are read from.
+func detailFields(err error) map[string]any {
+	detail := firstDetail(err)
+	if detail == nil {
+		return nil
 	}
-	return nil
+	name := detail.MessageName()
+	if rest, ok := strings.CutPrefix(string(name), "virtax.init."); ok {
+		name = protoreflect.FullName("virtax.control.inside." + rest)
+	}
+	kind, findErr := protoregistry.GlobalTypes.FindMessageByName(name)
+	if findErr != nil {
+		return nil
+	}
+	msg := kind.New()
+	if proto.Unmarshal(detail.GetValue(), msg.Interface()) != nil {
+		return nil
+	}
+	fields := map[string]any{}
+	msg.Range(func(fd protoreflect.FieldDescriptor, value protoreflect.Value) bool {
+		fields[string(fd.Name())] = fieldValue(fd, value)
+		return true
+	})
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
 }
 
 func fieldValue(fd protoreflect.FieldDescriptor, value protoreflect.Value) any {

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	spb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -33,24 +34,23 @@ import (
 	rootpb "github.com/shellhaki/classfork/sdk/go/internal/pb/root"
 )
 
+// detailError answers a failure the way virtax puts it on the wire: the
+// detail itself, not a detail packed inside another one.
 func detailError(code codes.Code, message string, detail proto.Message) error {
 	packed, err := anypb.New(detail)
 	if err != nil {
-		return status.Error(code, message)
+		panic(err)
 	}
-	st, err := status.New(code, message).WithDetails(packed)
-	if err != nil {
-		return status.Error(code, message)
-	}
-	return st.Err()
+	return status.FromProto(&spb.Status{
+		Code: int32(code), Message: message, Details: []*anypb.Any{packed},
+	}).Err()
 }
 
 func typedDetailError(code codes.Code, message, typeName string) error {
-	raw, err := status.New(code, message).WithDetails(&anypb.Any{TypeUrl: "type.googleapis.com/" + typeName})
-	if err != nil {
-		return status.Error(code, message)
-	}
-	return raw.Err()
+	return status.FromProto(&spb.Status{
+		Code: int32(code), Message: message,
+		Details: []*anypb.Any{{TypeUrl: "type.googleapis.com/" + typeName}},
+	}).Err()
 }
 
 type fakeKept struct {
