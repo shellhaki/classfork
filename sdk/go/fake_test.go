@@ -81,6 +81,9 @@ type fake struct {
 	forkCalledOff  bool
 	onDiskReady    func()
 	onEvents       func()
+	joinMissing    int
+	execTakenNow   int
+	execTakenLate  int
 	breakEvents    int
 	calledOff      bool
 	phaseDelay     time.Duration
@@ -612,6 +615,15 @@ type fakeInside struct {
 }
 
 func (s fakeInside) Exec(stream grpc.BidiStreamingServer[insidepb.ExecRequest, insidepb.Written]) error {
+	s.f.mu.Lock()
+	if s.f.execTakenNow > 0 {
+		s.f.execTakenNow--
+		s.f.mu.Unlock()
+		// Refused before the start message is read, so the client's
+		// Send of it fails and the real error is on the stream.
+		return detailError(codes.FailedPrecondition, "exec name taken", &insidepb.ExecNameTaken{Exec: "shell-1"})
+	}
+	s.f.mu.Unlock()
 	first, err := stream.Recv()
 	if err != nil {
 		return err
@@ -626,6 +638,16 @@ func (s fakeInside) Exec(stream grpc.BidiStreamingServer[insidepb.ExecRequest, i
 		s.f.mu.Unlock()
 	}
 	exec := start.GetExec()
+	s.f.mu.Lock()
+	if s.f.execTakenLate > 0 {
+		s.f.execTakenLate--
+		s.f.mu.Unlock()
+		// Refused after the start message was taken, so the client
+		// learns of it only on the first read.
+		time.Sleep(50 * time.Millisecond)
+		return detailError(codes.FailedPrecondition, "exec name taken", &insidepb.ExecNameTaken{Exec: exec.GetAs()})
+	}
+	s.f.mu.Unlock()
 	var kept *fakeKept
 	if exec.GetKeep() {
 		s.f.mu.Lock()
@@ -721,6 +743,11 @@ func (s fakeInside) Join(stream grpc.BidiStreamingServer[insidepb.JoinRequest, i
 	}
 	name := first.GetStart().GetExec()
 	s.f.mu.Lock()
+	if s.f.joinMissing > 0 {
+		s.f.joinMissing--
+		s.f.mu.Unlock()
+		return detailError(codes.NotFound, "no such exec", &insidepb.NoSuchExec{Exec: name})
+	}
 	kept, exists := s.f.kept[name]
 	s.f.mu.Unlock()
 	if !exists {
