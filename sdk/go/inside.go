@@ -84,6 +84,27 @@ func checkCommand(op string, id MachineID, cmd Command) error {
 	return nil
 }
 
+// startFailure reads a stream whose start message could not be sent, to
+// get the real error virtax ended it with.
+func startFailure(op string, ctx context.Context, recv func() error) error {
+	for {
+		err := recv()
+		if err == nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			return ctxError(op, ctx)
+		}
+		if err == io.EOF {
+			return &Error{
+				Class: ClassUnavailable, Code: "connection-lost", Op: op,
+				Message: "the stream ended without saying why",
+			}
+		}
+		return failure(op, err)
+	}
+}
+
 // Exec opens the Inside.Exec stream, sends the start message first, and
 // answers the running command. The ctx given here lives as long as the
 // process, as with exec.CommandContext: cancelling it ends the stream, so
@@ -120,6 +141,13 @@ func (i *InsideService) Exec(ctx context.Context, id MachineID, cmd Command) (*P
 	if err := stream.Send(&insidepb.ExecRequest{Request: &insidepb.ExecRequest_Start{
 		Start: &insidepb.ExecStart{Machine: string(id), Exec: exec},
 	}}); err != nil {
+		if err == io.EOF {
+			// Send says only that the stream is over; the real error is
+			// on the stream, so read it before giving up.
+			err = startFailure(op, ctx, func() error { _, err := stream.Recv(); return err })
+			cancel()
+			return nil, err
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return nil, ctxError(op, ctx)
@@ -158,6 +186,11 @@ func (i *InsideService) Join(ctx context.Context, id MachineID, name string, std
 	if err := stream.Send(&insidepb.JoinRequest{Request: &insidepb.JoinRequest_Start{
 		Start: &insidepb.JoinStart{Machine: string(id), Exec: name},
 	}}); err != nil {
+		if err == io.EOF {
+			err = startFailure(op, ctx, func() error { _, err := stream.Recv(); return err })
+			cancel()
+			return nil, err
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return nil, ctxError(op, ctx)
@@ -208,9 +241,14 @@ func (b *lockedBuffer) bytes() []byte {
 }
 
 // Write sends input to the command, split into pieces of at most 1 MiB.
+// Writing to a command that has ended is class conflict, code
+// already-ended.
 func (p *Process) Write(b []byte) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := p.endedError(); err != nil {
+		return 0, err
+	}
 	written := 0
 	for len(b) > 0 {
 		piece := b
@@ -218,7 +256,7 @@ func (p *Process) Write(b []byte) (int, error) {
 			piece = piece[:1<<20]
 		}
 		if err := p.send(&insidepb.Typed{Typed: &insidepb.Typed_Bytes{Bytes: piece}}); err != nil {
-			return written, failure(p.op, err)
+			return written, p.sendError(err)
 		}
 		written += len(piece)
 		b = b[len(piece):]
@@ -227,34 +265,79 @@ func (p *Process) Write(b []byte) (int, error) {
 }
 
 // CloseInput ends the command's input. Calling it again does nothing.
+// Closing the input of a command that has ended is class conflict, code
+// already-ended.
 func (p *Process) CloseInput() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
 		return nil
 	}
+	if err := p.endedError(); err != nil {
+		return err
+	}
 	p.closed = true
 	end := true
 	if err := p.send(&insidepb.Typed{Typed: &insidepb.Typed_End{End: end}}); err != nil {
-		return failure(p.op, err)
+		return p.sendError(err)
 	}
 	return nil
 }
 
-// Resize tells the command's terminal its new size.
+// Resize tells the command's terminal its new size. Resizing a command
+// that has ended is class conflict, code already-ended.
 func (p *Process) Resize(size Size) error {
 	if size.Columns == 0 || size.Rows == 0 {
 		return invalid(p.op, "not-a-size", "a terminal needs columns and rows, both above zero")
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := p.endedError(); err != nil {
+		return err
+	}
 	err := p.send(&insidepb.Typed{Typed: &insidepb.Typed_Resize{Resize: &insidepb.Resize{
 		Columns: size.Columns, Rows: size.Rows,
 	}}})
 	if err != nil {
-		return failure(p.op, err)
+		return p.sendError(err)
 	}
 	return nil
+}
+
+// endedError is already-ended when the command has ended, and nil while
+// it may still take input. A ctx that ended wins, as in Wait.
+func (p *Process) endedError() error {
+	if p.ctx.Err() != nil {
+		return ctxError(p.op, p.ctx)
+	}
+	select {
+	case <-p.done:
+		return &Error{
+			Class: ClassConflict, Code: "already-ended", Op: p.op,
+			Message: "the command has already ended",
+		}
+	default:
+		return nil
+	}
+}
+
+// sendError turns a failed Send into the caller's error. grpc returns
+// io.EOF from Send when the stream is over, which here means the command
+// has ended, not that the API is unreachable.
+func (p *Process) sendError(err error) error {
+	if p.ctx.Err() != nil {
+		return ctxError(p.op, p.ctx)
+	}
+	if err == io.EOF {
+		return &Error{
+			Class: ClassConflict, Code: "already-ended", Op: p.op,
+			Message: "the command has already ended",
+		}
+	}
+	if ended := p.endedError(); ended != nil {
+		return ended
+	}
+	return failure(p.op, err)
 }
 
 // Wait waits for the command to end and answers how it ended. It is safe
