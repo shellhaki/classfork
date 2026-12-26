@@ -22,18 +22,21 @@ func TestNoLeaderRetries(t *testing.T) {
 	}
 }
 
-// Test 5: NoLeader for ever stops after the limit. The limit is shortened
-// by cancelling, and the retry loop must respect it.
+// Test 5: NoLeader for ever stops after the limit, with code no-leader.
+// The limit is the client's own, shortened here; ctx does not end it.
 func TestNoLeaderStops(t *testing.T) {
 	state, client := startFake(t)
+	client.noLeaderLimit = 700 * time.Millisecond
 	state.mu.Lock()
 	state.noLeaderLeft = 1000
 	state.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
-	defer cancel()
-	_, err := client.Network.Create(ctx, Described{})
-	if err == nil {
-		t.Fatal("should have failed")
+	start := time.Now()
+	_, err := client.Network.Create(context.Background(), Described{})
+	if codeOf(err) != "no-leader" {
+		t.Fatalf("code %q err %v", codeOf(err), err)
+	}
+	if elapsed := time.Since(start); elapsed < 500*time.Millisecond || elapsed > 5*time.Second {
+		t.Fatalf("stopped after %v, want about the 700ms limit", elapsed)
 	}
 }
 

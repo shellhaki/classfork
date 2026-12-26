@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -45,6 +46,10 @@ type Client struct {
 
 	conn   *grpc.ClientConn
 	apiKey string
+
+	// noLeaderLimit is how long a unary call retries NoLeader. Tests
+	// shorten it; Connect sets 10 seconds.
+	noLeaderLimit time.Duration
 }
 
 // MachineService is the Machine service of the API.
@@ -105,7 +110,7 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 	if err != nil {
 		return nil, failure("Connect", err)
 	}
-	client := &Client{conn: conn, apiKey: key}
+	client := &Client{conn: conn, apiKey: key, noLeaderLimit: 10 * time.Second}
 	client.Machine = &MachineService{client}
 	client.Inside = &InsideService{client}
 	client.Disk = &DiskService{client}

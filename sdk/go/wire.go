@@ -13,7 +13,11 @@ import (
 // virtax.cluster.OutcomeUnknown, which is returned with code
 // outcome-unknown.
 func (c *Client) call(ctx context.Context, op string, run func(context.Context) error) error {
-	deadline := time.Now().Add(10 * time.Second)
+	limit := c.noLeaderLimit
+	if limit <= 0 {
+		limit = 10 * time.Second
+	}
+	deadline := time.Now().Add(limit)
 	wait := 200 * time.Millisecond
 	for {
 		err := run(c.withKey(ctx))
