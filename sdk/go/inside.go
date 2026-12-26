@@ -32,6 +32,12 @@ func (p *Process) read(recv func() (*insidepb.Written, error), stdout, stderr io
 		written, err := recv()
 		if err != nil {
 			if err == io.EOF {
+				// The stream ended without saying how the command ended,
+				// so this must not read as a command that succeeded.
+				p.err = &Error{
+					Class: ClassUnavailable, Code: "connection-lost", Op: p.op,
+					Message: "the stream ended without saying how the command ended",
+				}
 				return
 			}
 			p.err = failure(p.op, err)
@@ -235,7 +241,9 @@ func (p *Process) Resize(size Size) error {
 }
 
 // Wait waits for the command to end and answers how it ended. It is safe
-// to call more than once.
+// to call more than once. A stream that ends without saying how the
+// command ended is an unavailable error with code connection-lost, never
+// a success.
 func (p *Process) Wait() (Exit, error) {
 	<-p.done
 	return p.exit, p.err
