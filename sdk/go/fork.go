@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -19,8 +21,9 @@ import (
 // context that has its own 30-second limit, because the caller's may
 // already be cancelled. It returns the original error, joined with any
 // clean-up error. The exception is outcome-unknown on create: the machine
-// may exist, so Fork removes nothing, and says in the error which disk copy
-// was left.
+// may exist, so Fork removes nothing, and says in the error every disk
+// copy that was left. Outcome-unknown from a disk copy says that a copy
+// may have been left, and the copies already made are still removed.
 func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) (*Machine, error) {
 	op := "Machine.Fork"
 	if err := needID(op, "point", string(from)); err != nil {
@@ -49,9 +52,18 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 		}
 		return cause
 	}
-	for name, disk := range point.Disks {
+	names := make([]string, 0, len(point.Disks))
+	for name := range point.Disks {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		disk := point.Disks[name]
 		copyDisk, err := m.client.Disk.Copy(ctx, disk, spec.Described)
 		if err != nil {
+			if codeOf(err) == "outcome-unknown" {
+				err = fmt.Errorf("%w (a copy of disk %s for %q may have been left)", err, disk, name)
+			}
 			return nil, cleanup(err)
 		}
 		copies[name] = copyDisk.ID
@@ -60,9 +72,9 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 		}
 	}
 	blocks := []Block{}
-	for name, copyID := range copies {
+	for _, name := range names {
 		if name != "boot" {
-			blocks = append(blocks, Block{Name: name, Disk: copyID})
+			blocks = append(blocks, Block{Name: name, Disk: copies[name]})
 		}
 	}
 	_ = boot
@@ -74,7 +86,11 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 	})
 	if err != nil {
 		if codeOf(err) == "outcome-unknown" {
-			return nil, fmt.Errorf("%w (the machine may exist; disk copy %s was left)", err, copies["boot"])
+			left := make([]string, 0, len(copies))
+			for _, name := range names {
+				left = append(left, fmt.Sprintf("%s=%s", name, copies[name]))
+			}
+			return nil, fmt.Errorf("%w (the machine may exist; disk copies left: %s)", err, strings.Join(left, ", "))
 		}
 		return nil, cleanup(err)
 	}
