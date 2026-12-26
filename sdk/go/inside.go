@@ -28,6 +28,9 @@ type Process struct {
 }
 
 func (p *Process) read(recv func() (*insidepb.Written, error), stdout, stderr io.Writer) {
+	// Cancelling here lets go of the stream as soon as the command ends,
+	// so nothing depends on the caller calling Close.
+	defer p.cancel()
 	defer close(p.done)
 	for {
 		written, err := recv()
