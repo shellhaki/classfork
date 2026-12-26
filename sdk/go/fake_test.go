@@ -123,6 +123,13 @@ func (f *fake) emit(event *clusterpb.Event) {
 	}
 }
 
+func clonePlaced(m *clusterstate.Placed) *clusterstate.Placed {
+	return proto.Clone(m).(*clusterstate.Placed)
+}
+func cloneDisk(d *modelpb.Disk) *modelpb.Disk          { return proto.Clone(d).(*modelpb.Disk) }
+func clonePoint(p *modelpb.Point) *modelpb.Point       { return proto.Clone(p).(*modelpb.Point) }
+func cloneNetwork(n *modelpb.Network) *modelpb.Network { return proto.Clone(n).(*modelpb.Network) }
+
 func describedFields(d *modelpb.Described) (string, map[string]string) {
 	if d == nil {
 		return "", nil
@@ -159,7 +166,7 @@ func (s fakeNetwork) Create(ctx context.Context, req *networkpb.CreateRequest) (
 	name, labels := describedFields(req.GetDescribed())
 	network := &modelpb.Network{Id: s.f.nextID("net_"), Name: name, Labels: labels}
 	s.f.networks[network.Id] = network
-	return network, nil
+	return cloneNetwork(network), nil
 }
 
 func (s fakeNetwork) List(ctx context.Context, req *networkpb.ListRequest) (*networkpb.ListAnswer, error) {
@@ -171,7 +178,7 @@ func (s fakeNetwork) List(ctx context.Context, req *networkpb.ListRequest) (*net
 	answer := &networkpb.ListAnswer{}
 	for _, network := range s.f.networks {
 		if matches(req.GetMatching(), network.GetName(), network.GetLabels()) {
-			answer.Networks = append(answer.Networks, network)
+			answer.Networks = append(answer.Networks, cloneNetwork(network))
 		}
 	}
 	return answer, nil
@@ -215,7 +222,7 @@ func (s fakeDisk) FromImage(ctx context.Context, req *diskpb.FromImageRequest) (
 	}
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
-	return s.makeDisk(req.GetDescribed()), nil
+	return cloneDisk(s.makeDisk(req.GetDescribed())), nil
 }
 
 func (s fakeDisk) Copy(ctx context.Context, req *diskpb.CopyRequest) (*modelpb.Disk, error) {
@@ -230,7 +237,7 @@ func (s fakeDisk) Copy(ctx context.Context, req *diskpb.CopyRequest) (*modelpb.D
 	if _, ok := s.f.disks[req.GetDisk()]; !ok {
 		return nil, detailError(codes.NotFound, "no such disk", &modelpb.NoSuchDisk{Disk: req.GetDisk()})
 	}
-	return s.makeDisk(req.GetDescribed()), nil
+	return cloneDisk(s.makeDisk(req.GetDescribed())), nil
 }
 
 func (s fakeDisk) Ready(ctx context.Context, req *diskpb.ReadyRequest) (*modelpb.Disk, error) {
@@ -251,7 +258,7 @@ func (s fakeDisk) get(ctx context.Context, op, id string) (*modelpb.Disk, error)
 	if !ok {
 		return nil, detailError(codes.NotFound, "no such disk", &modelpb.NoSuchDisk{Disk: id})
 	}
-	return disk, nil
+	return cloneDisk(disk), nil
 }
 
 func (s fakeDisk) Remove(ctx context.Context, req *diskpb.RemoveRequest) (*diskpb.RemoveAnswer, error) {
@@ -282,7 +289,7 @@ func (s fakePoint) get(ctx context.Context, op, id string) (*modelpb.Point, erro
 	if !ok {
 		return nil, detailError(codes.NotFound, "no such point", &modelpb.NoSuchPoint{Point: id})
 	}
-	return point, nil
+	return clonePoint(point), nil
 }
 
 func (s fakePoint) Get(ctx context.Context, req *pointpb.GetRequest) (*modelpb.Point, error) {
@@ -302,7 +309,7 @@ func (s fakePoint) List(ctx context.Context, req *pointpb.ListRequest) (*pointpb
 	answer := &pointpb.ListAnswer{}
 	for _, point := range s.f.points {
 		if matches(req.GetMatching(), point.GetName(), point.GetLabels()) {
-			answer.Points = append(answer.Points, point)
+			answer.Points = append(answer.Points, clonePoint(point))
 		}
 	}
 	return answer, nil
@@ -365,7 +372,7 @@ func (s fakeMachine) Create(ctx context.Context, req *machinepb.CreateRequest) (
 	}
 	s.f.machines[machine.Id] = machine
 	s.f.mu.Unlock()
-	return machine, nil
+	return clonePlaced(machine), nil
 }
 
 func (s fakeMachine) Get(ctx context.Context, req *machinepb.GetRequest) (*clusterstate.Placed, error) {
@@ -385,7 +392,7 @@ func (s fakeMachine) Get(ctx context.Context, req *machinepb.GetRequest) (*clust
 		machine.Wanted = modelpb.Phase_PHASE_STOPPED
 		machine.CalledOff = &clusterstate.LastCalledOff{Why: "the worker said no"}
 	}
-	return machine, nil
+	return clonePlaced(machine), nil
 }
 
 func (s fakeMachine) List(ctx context.Context, req *machinepb.ListRequest) (*machinepb.ListAnswer, error) {
@@ -397,7 +404,7 @@ func (s fakeMachine) List(ctx context.Context, req *machinepb.ListRequest) (*mac
 	answer := &machinepb.ListAnswer{}
 	for _, machine := range s.f.machines {
 		if matches(req.GetMatching(), machine.GetName(), machine.GetLabels()) {
-			answer.Machines = append(answer.Machines, machine)
+			answer.Machines = append(answer.Machines, clonePlaced(machine))
 		}
 	}
 	return answer, nil
@@ -468,7 +475,7 @@ func (s fakeMachine) Capture(ctx context.Context, req *machinepb.CaptureRequest)
 		}
 	}
 	s.f.points[point.Id] = point
-	return point, nil
+	return clonePoint(point), nil
 }
 
 func (s fakeMachine) Remove(ctx context.Context, req *machinepb.RemoveRequest) (*machinepb.RemoveAnswer, error) {
@@ -509,7 +516,7 @@ func (s fakeMachine) Egress(ctx context.Context, req *machinepb.EgressRequest) (
 		return nil, detailError(codes.NotFound, "no such machine", &modelpb.NoSuchMachine{Machine: req.GetMachine()})
 	}
 	s.f.egresses = append(s.f.egresses, req.GetEgress())
-	return machine, nil
+	return clonePlaced(machine), nil
 }
 
 type fakeCluster struct {
