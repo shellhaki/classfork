@@ -63,11 +63,14 @@ const (
 	Hibernated Phase = "hibernated"
 )
 
-// Machine is a machine as virtax last said it is. Memory is in bytes. On is
-// the worker it runs on, and is empty when it runs nowhere.
+// Machine is a machine as virtax last said it is. Phase is where it is and
+// Wanted is where virtax has been asked to take it; a machine still
+// starting is stopped with Wanted running. Memory is in bytes. On is the
+// worker it runs on, and is empty when it runs nowhere.
 type Machine struct {
 	ID     MachineID
 	Phase  Phase
+	Wanted Phase
 	CPUs   uint32
 	Memory uint64
 	On     string

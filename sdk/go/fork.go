@@ -82,22 +82,12 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		var errs []error
-		if stopErr := m.Stop(ctx, machine.ID, true); stopErr != nil && codeOf(stopErr) != "no-such-machine" {
-			errs = append(errs, stopErr)
-		} else if _, waitErr := m.Until(ctx, machine.ID, Stopped); waitErr != nil && codeOf(waitErr) != "no-such-machine" {
-			errs = append(errs, waitErr)
-		} else if left, removeErr := m.Remove(ctx, machine.ID); removeErr != nil && codeOf(removeErr) != "no-such-machine" {
+		if removeErr := m.RemoveAll(ctx, machine.ID); removeErr != nil {
 			errs = append(errs, removeErr)
-		} else {
-			for _, disk := range left {
-				if diskErr := m.client.Disk.Remove(ctx, disk); diskErr != nil && codeOf(diskErr) != "no-such-disk" {
-					errs = append(errs, diskErr)
-				}
-			}
-			// Copies the machine did not report are still ours to remove.
-			for _, copyID := range copies {
-				_ = m.client.Disk.Remove(ctx, copyID)
-			}
+		}
+		// Copies the machine did not report are still ours to remove.
+		for _, copyID := range copies {
+			_ = m.client.Disk.Remove(ctx, copyID)
 		}
 		if len(errs) > 0 {
 			return nil, errors.Join(append([]error{err}, errs...)...)
@@ -107,11 +97,14 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 	return running, nil
 }
 
-// RemoveAll stops the machine by force if it is running, waits until it has
-// stopped, removes it, and removes every disk it leaves. It calls
-// Machine.Get, Machine.Stop, Machine.Until, Machine.Remove and Disk.Remove.
-// If one disk fails, it goes on with the rest and returns every error
-// joined. A machine that is already gone is not an error here.
+// RemoveAll stops the machine by force unless both its phase and its
+// wanted phase are stopped or hibernated (a machine still starting is
+// stopped but wanted running, and virtax refuses to remove it until it is
+// wanted stopped), waits until it has stopped, removes it, and removes
+// every disk it leaves. It calls Machine.Get, Machine.Stop, Machine.Until,
+// Machine.Remove and Disk.Remove. If one disk fails, it goes on with the
+// rest and returns every error joined. A machine that is already gone is
+// not an error here.
 func (m *MachineService) RemoveAll(ctx context.Context, id MachineID) error {
 	op := "Machine.RemoveAll"
 	if err := needID(op, "machine", string(id)); err != nil {
@@ -124,8 +117,12 @@ func (m *MachineService) RemoveAll(ctx context.Context, id MachineID) error {
 		}
 		return err
 	}
-	if machine.Phase == Running || machine.Phase == Paused {
-		if err := m.Stop(ctx, id, true); err != nil && codeOf(err) != "no-such-machine" {
+	settled := func(phase Phase) bool { return phase == Stopped || phase == Hibernated }
+	if !settled(machine.Phase) || !settled(machine.Wanted) {
+		if err := m.Stop(ctx, id, true); err != nil {
+			if codeOf(err) == "no-such-machine" {
+				return nil
+			}
 			return err
 		}
 		if _, err := m.Until(ctx, id, Stopped); err != nil {

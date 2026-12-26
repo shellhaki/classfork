@@ -26,6 +26,7 @@ func machineOut(wire *clusterstate.Placed) Machine {
 	return Machine{
 		ID:        MachineID(wire.GetId()),
 		Phase:     phaseOut(wire.GetPhase()),
+		Wanted:    phaseOut(wire.GetWanted()),
 		CPUs:      wire.GetShape().GetCpus(),
 		Memory:    wire.GetShape().GetMemory(),
 		On:        wire.GetOn(),
