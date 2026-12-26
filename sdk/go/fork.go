@@ -33,8 +33,7 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 	if err != nil {
 		return nil, err
 	}
-	boot, ok := point.Disks["boot"]
-	if !ok {
+	if _, ok := point.Disks["boot"]; !ok {
 		return nil, invalid(op, "no-boot-disk", "point %s has no disk named boot", from)
 	}
 	copies := map[string]DiskID{}
@@ -77,7 +76,6 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 			blocks = append(blocks, Block{Name: name, Disk: copies[name]})
 		}
 	}
-	_ = boot
 	machine, err := m.Create(ctx, CreateSpec{
 		Described: spec.Described,
 		From:      FromPoint{Point: from, Disk: copies["boot"]},
@@ -103,8 +101,10 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 			errs = append(errs, removeErr)
 		}
 		// Copies the machine did not report are still ours to remove.
-		for _, copyID := range copies {
-			_ = m.client.Disk.Remove(ctx, copyID)
+		for _, name := range names {
+			if diskErr := m.client.Disk.Remove(ctx, copies[name]); diskErr != nil && codeOf(diskErr) != "no-such-disk" {
+				errs = append(errs, diskErr)
+			}
 		}
 		if len(errs) > 0 {
 			return nil, errors.Join(append([]error{err}, errs...)...)
