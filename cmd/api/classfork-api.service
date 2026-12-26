@@ -1,0 +1,23 @@
+[Unit]
+Description=Classfork API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=classfork
+WorkingDirectory=/opt/classfork
+StateDirectory=classfork
+EnvironmentFile=/etc/classfork/api.env
+Environment=DB_PATH=/var/lib/classfork/classfork.db
+ExecStart=/opt/classfork/bin/api
+Restart=always
+RestartSec=3
+TimeoutStopSec=150
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
