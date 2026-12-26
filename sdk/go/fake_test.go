@@ -76,6 +76,11 @@ type fake struct {
 	outcomeUnknown bool
 	failCopy       bool
 	failCreate     bool
+	failPointReady bool
+	failDiskReady  bool
+	forkCalledOff  bool
+	onDiskReady    func()
+	onEvents       func()
 	breakEvents    int
 	calledOff      bool
 	phaseDelay     time.Duration
@@ -254,6 +259,14 @@ func (s fakeDisk) get(ctx context.Context, op, id string) (*modelpb.Disk, error)
 	}
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
+	if op == "Disk.Ready" && s.f.failDiskReady {
+		return nil, status.Error(codes.Unavailable, "disk ready failed")
+	}
+	if op == "Disk.Ready" && s.f.onDiskReady != nil {
+		hook := s.f.onDiskReady
+		s.f.onDiskReady = nil
+		hook()
+	}
 	disk, ok := s.f.disks[id]
 	if !ok {
 		return nil, detailError(codes.NotFound, "no such disk", &modelpb.NoSuchDisk{Disk: id})
@@ -285,6 +298,9 @@ func (s fakePoint) get(ctx context.Context, op, id string) (*modelpb.Point, erro
 	}
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
+	if op == "Point.Ready" && s.f.failPointReady {
+		return nil, status.Error(codes.Unavailable, "point ready failed")
+	}
 	point, ok := s.f.points[id]
 	if !ok {
 		return nil, detailError(codes.NotFound, "no such point", &modelpb.NoSuchPoint{Point: id})
@@ -364,6 +380,11 @@ func (s fakeMachine) Create(ctx context.Context, req *machinepb.CreateRequest) (
 		machine.Shape.Memory = from.Oci.GetSize().GetMemory()
 	case *modelpb.Start_Point:
 		s.f.bootDisk[machine.Id] = from.Point.GetDisk()
+		if s.f.forkCalledOff {
+			machine.Phase = modelpb.Phase_PHASE_STOPPED
+			machine.Wanted = modelpb.Phase_PHASE_STOPPED
+			machine.CalledOff = &clusterstate.LastCalledOff{Why: "the point has failed"}
+		}
 	}
 	for _, device := range req.GetDevices() {
 		if device.GetNet() != nil {
@@ -540,6 +561,15 @@ func (s fakeCluster) Nodes(ctx context.Context, req *clusterpb.NodesRequest) (*c
 }
 
 func (s fakeCluster) Events(req *clusterpb.EventsRequest, stream grpc.ServerStreamingServer[clusterpb.Event]) error {
+	s.f.mu.Lock()
+	if s.f.onEvents != nil {
+		hook := s.f.onEvents
+		s.f.onEvents = nil
+		s.f.mu.Unlock()
+		hook()
+		s.f.mu.Lock()
+	}
+	s.f.mu.Unlock()
 	if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
 		s.f.mu.Lock()
 		s.f.authSeen = append(s.f.authSeen, md.Get("authorization")...)

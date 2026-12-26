@@ -193,48 +193,84 @@ func TestThirtyForksAtOnce(t *testing.T) {
 	}
 }
 
-// Test 3: Fork failing at each step cleans up.
+// Test 3: Fork failing at each step cleans up, also when ctx is cancelled
+// after the copy and while waiting for the machine to run. No disk or
+// machine is left behind in any of them.
 func TestForkFailureCleansUp(t *testing.T) {
-	for _, step := range []string{"copy", "create"} {
-		t.Run(step, func(t *testing.T) {
-			state, client := startFake(t)
-			ctx := context.Background()
-			disk, _ := client.Disk.FromImage(ctx, "img", Described{})
-			machine, _ := client.Machine.Create(ctx, CreateSpec{From: FromOCI{Disk: disk.ID}})
-			point, _ := client.Machine.Capture(ctx, machine.ID, Described{})
-			state.mu.Lock()
-			before := len(state.disks)
-			if step == "copy" {
-				state.failCopy = true
-			} else {
-				state.failCreate = true
-			}
-			state.mu.Unlock()
-			if _, err := client.Machine.Fork(ctx, point.ID, ForkSpec{}); err == nil {
-				t.Fatal("fork should have failed")
-			}
-			state.mu.Lock()
-			defer state.mu.Unlock()
-			if len(state.disks) != before {
-				t.Fatalf("disks before %d after %d", before, len(state.disks))
-			}
-		})
-	}
-	t.Run("cancelled", func(t *testing.T) {
+	setup := func(t *testing.T) (*fake, *Client, PointID, int) {
+		t.Helper()
 		state, client := startFake(t)
-		disk, _ := client.Disk.FromImage(context.Background(), "img", Described{})
-		machine, _ := client.Machine.Create(context.Background(), CreateSpec{From: FromOCI{Disk: disk.ID}})
-		point, _ := client.Machine.Capture(context.Background(), machine.ID, Described{})
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		if _, err := client.Machine.Fork(ctx, point.ID, ForkSpec{}); err == nil {
-			t.Fatal("fork should have failed")
-		}
+		ctx := context.Background()
+		disk, _ := client.Disk.FromImage(ctx, "img", Described{})
+		machine, _ := client.Machine.Create(ctx, CreateSpec{From: FromOCI{Disk: disk.ID}})
+		point, _ := client.Machine.Capture(ctx, machine.ID, Described{})
+		state.mu.Lock()
+		before := len(state.disks)
+		state.mu.Unlock()
+		return state, client, point.ID, before
+	}
+	checkLeft := func(t *testing.T, state *fake, before int) {
+		t.Helper()
 		state.mu.Lock()
 		defer state.mu.Unlock()
-		if len(state.machines) != 1 {
-			t.Fatalf("machines %d", len(state.machines))
+		if len(state.disks) != before {
+			t.Fatalf("disks before %d after %d", before, len(state.disks))
 		}
+		if len(state.machines) != 1 {
+			t.Fatalf("machines %d, want only the teacher", len(state.machines))
+		}
+	}
+	for _, step := range []string{"point-ready", "copy", "disk-ready", "create", "until"} {
+		t.Run(step, func(t *testing.T) {
+			state, client, pointID, before := setup(t)
+			state.mu.Lock()
+			switch step {
+			case "point-ready":
+				state.failPointReady = true
+			case "copy":
+				state.failCopy = true
+			case "disk-ready":
+				state.failDiskReady = true
+			case "create":
+				state.failCreate = true
+			case "until":
+				state.forkCalledOff = true
+			}
+			state.mu.Unlock()
+			_, err := client.Machine.Fork(context.Background(), pointID, ForkSpec{})
+			if err == nil {
+				t.Fatal("fork should have failed")
+			}
+			if step == "until" && codeOf(err) != "called-off" {
+				t.Fatalf("until failure: %v", err)
+			}
+			checkLeft(t, state, before)
+		})
+	}
+	t.Run("cancelled after copy", func(t *testing.T) {
+		state, client, pointID, before := setup(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		state.mu.Lock()
+		state.onDiskReady = cancel
+		state.mu.Unlock()
+		if _, err := client.Machine.Fork(ctx, pointID, ForkSpec{}); err == nil {
+			t.Fatal("fork should have failed")
+		}
+		checkLeft(t, state, before)
+	})
+	t.Run("cancelled while waiting", func(t *testing.T) {
+		state, client, pointID, before := setup(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		state.mu.Lock()
+		state.onEvents = cancel
+		state.mu.Unlock()
+		_, err := client.Machine.Fork(ctx, pointID, ForkSpec{})
+		if err == nil {
+			t.Fatal("fork should have failed")
+		}
+		checkLeft(t, state, before)
 	})
 }
 
