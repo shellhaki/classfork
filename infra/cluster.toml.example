@@ -1,0 +1,88 @@
+# Single-node virtax cluster.toml — DRAFT, not yet run on a real server.
+#
+# Start from the file `./virtax-install init` writes (option 1, or
+# `--example single-node`): every line of that file says what it is for, and
+# the [[control]], [[worker]] and [[ingress]] names, the pool's file and its
+# size stay as init wrote them. This example shows only the shape and the
+# five values you change. Reconcile it with the init output on the day; do
+# not invent sections init did not write.
+#
+# ---------------------------------------------------------------------------
+# The five values to change (all use PLACEHOLDERS below — no real IPs here)
+#
+# 1. [cluster] ssh
+#      How the installer reaches the server: `USER@SERVER_IP`, or a name
+#      from your ~/.ssh/config. That SSH user needs passwordless sudo.
+#      On a cloud that translates addresses this may be the public address
+#      you SSH to, even when the card itself has a private one (see `at`).
+#
+# 2. [cluster] at
+#      The server's own address, exactly as `ip -br -4 addr` shows it on
+#      its Ethernet card. Not a tunnel address. The same address goes in
+#      both ranges' blocks and in the ingress addresses below.
+#
+# 3. blocks of both [[cluster.ranges]]
+#      The same address as a /32 block: "SERVER_IP/32". Each range is a
+#      public IP pool giving out ports of that address; there is one
+#      address on a single node, so both blocks are that /32.
+#
+# 4. [[ingress]] addresses
+#      The same address again: ["SERVER_IP"]. The ingress shares the
+#      server's address and serves machines on a few of its ports.
+#
+# 5. [cluster.worker] outside
+#      The name of the server's outside network card — the card the
+#      server's own traffic leaves by. Find it with `ip route get 1.1.1.1`:
+#      the name after "dev" (the starter's "eth0" is almost never right).
+#
+# Pool size: the starter storage pool is 64GiB on the worker's disk. Make
+# `size` as large as the disks you want to give machines in all, and leave
+# that much room on the server's disk (Classfork wants at least 100 GB free:
+# points take pool room too, and the pool keeps a reserve of itself).
+# `vx cluster pool` shows what is used. Removing points or disks frees room.
+#
+# Firewall: port 7400 is the virtax API. Let it through only from the
+# machine the backend runs on — never open it to the internet. The installer
+# changes no firewall; follow the rules its warnings name.
+#
+# Secrets: ./virtax-install keeps its state in .virtax-state/ beside this
+# file — cluster keys and the operator API key. Every later `up` needs it.
+# Keep it private and out of git (.gitignore already covers it); never
+# commit, print or share its contents.
+#
+# Leave [cluster.api], [cluster.console] and dns commented out exactly as
+# init wrote them on a first try; `up` refuses example names there.
+# ---------------------------------------------------------------------------
+
+[cluster]
+# 1. ssh — how you reach the server (passwordless sudo). Placeholder:
+ssh = "USER@SERVER_IP"
+# 2. at — the server's address as shown on its card. Placeholder:
+at = "SERVER_IP"
+name_servers = ["1.1.1.1", "8.8.8.8"]
+
+[[cluster.ranges]]
+name = "ports"
+use = "ports"
+# 3a. blocks of the ports range — same address as a /32. Placeholder:
+blocks = ["SERVER_IP/32"]
+only = [{ from = 30000, to = 32767 }]
+
+[[cluster.ranges]]
+name = "hosts"
+use = "hosts"
+# 3b. blocks of the hosts range — same address as a /32. Placeholder:
+blocks = ["SERVER_IP/32"]
+
+[cluster.worker]
+# 5. outside — the server's outside NIC, from `ip route get 1.1.1.1`. Placeholder:
+outside = "SERVER_OUTSIDE_NIC"
+
+[[ingress]]
+name = "ingress-0"
+# 4. addresses — the same address again. Placeholder:
+addresses = ["SERVER_IP"]
+
+# Keep from the init file, unchanged on a first try:
+#   [[control]] / [[worker]] names, and the worker pool's `file` and `size`
+#   (starter pool 64GiB — see the pool-size note at the top of this file).
