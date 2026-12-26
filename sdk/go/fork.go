@@ -9,7 +9,8 @@ import (
 
 // Fork starts a machine from a point and answers once it runs. It calls
 // Point.Ready, then Disk.Copy and Disk.Ready for the point's boot disk and
-// every other disk it has, then Machine.Create with the point and the
+// every other disk it has (each copy carries spec.Described, so a copy
+// left behind says whose it is), then Machine.Create with the point and the
 // copied boot disk (the other copies are attached under the same names),
 // then Machine.Until for the running phase. A fork takes its size and
 // command from the point, so neither is sent.
@@ -49,7 +50,7 @@ func (m *MachineService) Fork(ctx context.Context, from PointID, spec ForkSpec) 
 		return cause
 	}
 	for name, disk := range point.Disks {
-		copyDisk, err := m.client.Disk.Copy(ctx, disk, Described{})
+		copyDisk, err := m.client.Disk.Copy(ctx, disk, spec.Described)
 		if err != nil {
 			return nil, cleanup(err)
 		}
