@@ -91,7 +91,9 @@ func (d *DiskService) Get(ctx context.Context, id DiskID) (*Disk, error) {
 	return &out, nil
 }
 
-// Remove removes a disk.
+// Remove removes a disk. A disk a machine uses is refused with code
+// disk-in-use, and one a point holds with disk-held-by-point; removing
+// the point removes its frozen disks with it.
 func (d *DiskService) Remove(ctx context.Context, id DiskID) error {
 	if err := needID("Disk.Remove", "disk", string(id)); err != nil {
 		return err

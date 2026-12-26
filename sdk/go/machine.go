@@ -172,7 +172,7 @@ func (m *MachineService) Create(ctx context.Context, spec CreateSpec) (*Machine,
 }
 
 // Capture freezes a machine as a point and answers when virtax has taken
-// it. Point.Ready waits for the point.
+// it, with a point that is not ready yet. Point.Ready waits for the point.
 func (m *MachineService) Capture(ctx context.Context, id MachineID, d Described) (*Point, error) {
 	if err := needID("Machine.Capture", "machine", string(id)); err != nil {
 		return nil, err
@@ -269,9 +269,10 @@ func (m *MachineService) Wake(ctx context.Context, id MachineID) error {
 	})
 }
 
-// Remove removes a stopped or hibernated machine and answers the disks it
-// leaves behind, its boot disk first. The disks stay until they are
-// removed.
+// Remove removes a machine whose wanted phase is stopped or hibernated
+// and answers the disks it leaves behind, its boot disk first. The disks
+// stay until they are removed. A machine still starting is stopped but
+// wanted running, so it is refused until it is wanted stopped.
 func (m *MachineService) Remove(ctx context.Context, id MachineID) (left []DiskID, err error) {
 	if err := needID("Machine.Remove", "machine", string(id)); err != nil {
 		return nil, err

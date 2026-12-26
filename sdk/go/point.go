@@ -76,7 +76,8 @@ func (p *PointService) Ready(ctx context.Context, id PointID) (*Point, error) {
 	return &out, nil
 }
 
-// Remove removes a point. Its disks stay until they are removed.
+// Remove removes a point and its frozen disks with it. Disks copied from
+// them, and machines made from the point, stay.
 func (p *PointService) Remove(ctx context.Context, id PointID) error {
 	if err := needID("Point.Remove", "point", string(id)); err != nil {
 		return err
