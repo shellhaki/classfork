@@ -139,6 +139,9 @@ func detailType(err error) string {
 		if packed, ok := detail.(*anypb.Any); ok {
 			return strings.TrimPrefix(packed.GetTypeUrl(), "type.googleapis.com/")
 		}
+		if msg, ok := detail.(proto.Message); ok {
+			return string(msg.ProtoReflect().Descriptor().FullName())
+		}
 	}
 	return ""
 }
@@ -149,13 +152,17 @@ func detailFields(err error) map[string]any {
 		return nil
 	}
 	for _, detail := range st.Details() {
-		packed, ok := detail.(*anypb.Any)
-		if !ok {
+		var msg proto.Message
+		if packed, ok := detail.(*anypb.Any); ok {
+			unpacked, err := anypb.UnmarshalNew(packed, proto.UnmarshalOptions{})
+			if err != nil {
+				return nil
+			}
+			msg = unpacked
+		} else if direct, ok := detail.(proto.Message); ok {
+			msg = direct
+		} else {
 			continue
-		}
-		msg, err := anypb.UnmarshalNew(packed, proto.UnmarshalOptions{})
-		if err != nil {
-			return nil
 		}
 		fields := map[string]any{}
 		msg.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, value protoreflect.Value) bool {
