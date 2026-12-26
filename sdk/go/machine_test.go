@@ -45,6 +45,7 @@ func TestEgressForms(t *testing.T) {
 	}
 	rules := sent[4].GetRules().GetRules()
 	if len(rules) != 2 || rules[0].GetAction() != modelpb.Rule_ACTION_DENY ||
+		rules[1].GetAction() != modelpb.Rule_ACTION_ALLOW ||
 		rules[1].GetProtocol() != modelpb.Rule_PROTOCOL_TCP || rules[1].GetPorts()[0].GetPort() != 443 {
 		t.Fatalf("rules: %+v", rules)
 	}

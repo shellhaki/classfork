@@ -345,9 +345,9 @@ func (p *Process) sendError(err error) error {
 
 // Wait waits for the command to end and answers how it ended. It is safe
 // to call more than once. When the command ended because its ctx ended,
-// the error is the ctx's own, so errors.Is(err, ctx.Err()) is true. A stream that ends without saying how the
-// command ended is an unavailable error with code connection-lost, never
-// a success.
+// the error is the ctx's own, so errors.Is(err, ctx.Err()) is true. A
+// stream that ends without saying how the command ended is an
+// unavailable error with code connection-lost, never a success.
 func (p *Process) Wait() (Exit, error) {
 	<-p.done
 	return p.exit, p.err

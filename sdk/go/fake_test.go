@@ -71,6 +71,9 @@ type fake struct {
 	requests []string
 	egresses []*modelpb.Egress
 	watchers []chan *clusterpb.Event
+	addr     string
+	copies   []Described
+	resizes  []Size
 
 	noLeaderLeft   int
 	outcomeUnknown bool
@@ -87,6 +90,13 @@ type fake struct {
 	breakEvents    int
 	calledOff      bool
 	phaseDelay     time.Duration
+
+	copyOutcomeUnknown  bool
+	outcomeUnknownLeft  int
+	failDiskRemove      int
+	failDiskRemoveAfter int
+	failGetUnavailable  int
+	omitBlocksFromLeft  bool
 }
 
 func newFake() *fake {
@@ -115,6 +125,10 @@ func (f *fake) gate(ctx context.Context, op string) error {
 	if f.noLeaderLeft > 0 {
 		f.noLeaderLeft--
 		return typedDetailError(codes.Unavailable, "no leader", "virtax.cluster.NoLeader")
+	}
+	if f.outcomeUnknownLeft > 0 {
+		f.outcomeUnknownLeft--
+		return typedDetailError(codes.Unavailable, "outcome unknown", "virtax.cluster.OutcomeUnknown")
 	}
 	return nil
 }
@@ -239,6 +253,11 @@ func (s fakeDisk) Copy(ctx context.Context, req *diskpb.CopyRequest) (*modelpb.D
 	}
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
+	name, labels := describedFields(req.GetDescribed())
+	s.f.copies = append(s.f.copies, Described{Name: name, Labels: labels})
+	if s.f.copyOutcomeUnknown {
+		return nil, typedDetailError(codes.Unavailable, "outcome unknown", "virtax.cluster.OutcomeUnknown")
+	}
 	if s.f.failCopy {
 		return nil, status.Error(codes.Unavailable, "copy failed")
 	}
@@ -285,6 +304,13 @@ func (s fakeDisk) Remove(ctx context.Context, req *diskpb.RemoveRequest) (*diskp
 	defer s.f.mu.Unlock()
 	if _, ok := s.f.disks[req.GetDisk()]; !ok {
 		return nil, detailError(codes.NotFound, "no such disk", &modelpb.NoSuchDisk{Disk: req.GetDisk()})
+	}
+	if s.f.failDiskRemove > 0 && s.f.failDiskRemoveAfter == 0 {
+		s.f.failDiskRemove--
+		return nil, status.Error(codes.Unavailable, "disk remove failed")
+	}
+	if s.f.failDiskRemoveAfter > 0 {
+		s.f.failDiskRemoveAfter--
 	}
 	delete(s.f.disks, req.GetDisk())
 	return &diskpb.RemoveAnswer{Removed: req.GetDisk()}, nil
@@ -407,6 +433,11 @@ func (s fakeMachine) Get(ctx context.Context, req *machinepb.GetRequest) (*clust
 		return nil, detailError(codes.InvalidArgument, "not given", &rootpb.NotGiven{Field: "machine"})
 	}
 	s.f.mu.Lock()
+	if s.f.failGetUnavailable > 0 {
+		s.f.failGetUnavailable--
+		s.f.mu.Unlock()
+		return nil, status.Error(codes.Unavailable, "get unavailable")
+	}
 	defer s.f.mu.Unlock()
 	machine, ok := s.f.machines[req.GetMachine()]
 	if !ok {
@@ -518,9 +549,11 @@ func (s fakeMachine) Remove(ctx context.Context, req *machinepb.RemoveRequest) (
 		return nil, detailError(codes.FailedPrecondition, "wrong phase", &modelpb.WrongPhase{Phase: phase})
 	}
 	left := []string{s.f.bootDisk[machine.GetId()]}
-	for _, device := range machine.GetShape().GetDevices() {
-		if device.GetBlock() != nil {
-			left = append(left, device.GetBlock().GetDisk())
+	if !s.f.omitBlocksFromLeft {
+		for _, device := range machine.GetShape().GetDevices() {
+			if device.GetBlock() != nil {
+				left = append(left, device.GetBlock().GetDisk())
+			}
 		}
 	}
 	delete(s.f.machines, machine.GetId())
@@ -712,6 +745,11 @@ func (s fakeInside) shell(
 				return nil
 			}
 			typed := got.req.GetTyped()
+			if resize := typed.GetResize(); resize != nil {
+				s.f.mu.Lock()
+				s.f.resizes = append(s.f.resizes, Size{Columns: resize.GetColumns(), Rows: resize.GetRows()})
+				s.f.mu.Unlock()
+			}
 			if typed.GetEnd() {
 				return send(&insidepb.Written{Written: &insidepb.Written_Exited{Exited: &insidepb.Exited{
 					Exited: &insidepb.Exited_Code{Code: 0},
@@ -782,6 +820,7 @@ func startFake(t *testing.T) (*fake, *Client) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	port := listener.Addr().(*net.TCPAddr).Port
+	state.addr = listener.Addr().String()
 	client, err := Connect(context.Background(), Options{Endpoint: "127.0.0.1", APIKey: "test-key", port: port})
 	if err != nil {
 		t.Fatal(err)

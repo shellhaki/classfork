@@ -13,10 +13,10 @@ import (
 // its headers, then reads the machine once with Machine.Get, and again
 // after each event, so no change can be missed.
 //
-// An error from the event stream that trying again cannot fix, such as
-// forbidden or invalid, is returned at once. An unavailable event stream
-// is opened again after a short pause that grows, for at most 10 seconds
-// in a row without success, and then the last error is returned; any event
+// An error that trying again cannot fix, such as forbidden or invalid,
+// is returned at once. An unavailable event stream or Machine.Get is
+// tried again after a short pause that grows, for at most 10 seconds in
+// a row without success, and then the last error is returned; any event
 // or answer that arrives resets that time and the pause.
 //
 // A machine_called_off event, or a machine whose wanted phase is no longer
@@ -88,7 +88,9 @@ func (m *MachineService) untilOnce(ctx context.Context, id MachineID, want Phase
 			if ctx.Err() != nil {
 				return nil, true, progress, ctxError(op, ctx)
 			}
-			return nil, true, progress, err
+			// An unavailable answer is tried again within the same
+			// 10 seconds as an unavailable event stream.
+			return nil, !retryableStream(err), progress, err
 		}
 		progress = true
 		if phaseOut(placed.GetPhase()) == want {
