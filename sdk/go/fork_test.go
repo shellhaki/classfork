@@ -58,7 +58,11 @@ func TestWholePathRealFake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = result
+	// The fake answers a command by printing it back and ending with
+	// code 0; check both, not just that Run returned.
+	if result.Code != 0 || result.Signal != "" || string(result.Stdout) != "sh -c echo hello\n" {
+		t.Fatalf("run result %+v stdout %q", result.Exit, result.Stdout)
+	}
 	if err := client.Machine.RemoveAll(ctx, fork.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +86,25 @@ func TestWholePathRealFake(t *testing.T) {
 	}
 	if err := client.Network.Remove(ctx, network.ID); err != nil {
 		t.Fatal(err)
+	}
+
+	// Nothing is left: no machine, point or network, and the original
+	// disk is gone. (There is no Disk.List in the SDK to count copies
+	// with; TestWholePath counts those against the Go fake.)
+	machines, err := client.Machine.List(ctx, Matching{})
+	if err != nil || len(machines) != 0 {
+		t.Fatalf("machines left: %+v %v", machines, err)
+	}
+	points, err = client.Point.List(ctx, Matching{})
+	if err != nil || len(points) != 0 {
+		t.Fatalf("points left: %+v %v", points, err)
+	}
+	networks, err := client.Network.List(ctx, Matching{})
+	if err != nil || len(networks) != 0 {
+		t.Fatalf("networks left: %+v %v", networks, err)
+	}
+	if _, err := client.Disk.Get(ctx, disk.ID); codeOf(err) != "no-such-disk" {
+		t.Fatalf("original disk left: %v", err)
 	}
 }
 
