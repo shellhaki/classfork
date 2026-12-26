@@ -15,6 +15,7 @@ import (
 // many goroutines.
 type Process struct {
 	op     string
+	ctx    context.Context
 	cancel context.CancelFunc
 	send   func(*insidepb.Typed) error
 
@@ -31,6 +32,10 @@ func (p *Process) read(recv func() (*insidepb.Written, error), stdout, stderr io
 	for {
 		written, err := recv()
 		if err != nil {
+			if p.ctx.Err() != nil {
+				p.err = ctxError(p.op, p.ctx)
+				return
+			}
 			if err == io.EOF {
 				// The stream ended without saying how the command ended,
 				// so this must not read as a command that succeeded.
@@ -107,15 +112,21 @@ func (i *InsideService) Exec(ctx context.Context, id MachineID, cmd Command) (*P
 	stream, err := i.client.insides().Exec(i.client.withKey(streamCtx))
 	if err != nil {
 		cancel()
+		if ctx.Err() != nil {
+			return nil, ctxError(op, ctx)
+		}
 		return nil, failure(op, err)
 	}
 	if err := stream.Send(&insidepb.ExecRequest{Request: &insidepb.ExecRequest_Start{
 		Start: &insidepb.ExecStart{Machine: string(id), Exec: exec},
 	}}); err != nil {
 		cancel()
+		if ctx.Err() != nil {
+			return nil, ctxError(op, ctx)
+		}
 		return nil, failure(op, err)
 	}
-	process := &Process{op: op, cancel: cancel, done: make(chan struct{})}
+	process := &Process{op: op, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	process.send = func(typed *insidepb.Typed) error {
 		return stream.Send(&insidepb.ExecRequest{Request: &insidepb.ExecRequest_Typed{Typed: typed}})
 	}
@@ -139,15 +150,21 @@ func (i *InsideService) Join(ctx context.Context, id MachineID, name string, std
 	stream, err := i.client.insides().Join(i.client.withKey(streamCtx))
 	if err != nil {
 		cancel()
+		if ctx.Err() != nil {
+			return nil, ctxError(op, ctx)
+		}
 		return nil, failure(op, err)
 	}
 	if err := stream.Send(&insidepb.JoinRequest{Request: &insidepb.JoinRequest_Start{
 		Start: &insidepb.JoinStart{Machine: string(id), Exec: name},
 	}}); err != nil {
 		cancel()
+		if ctx.Err() != nil {
+			return nil, ctxError(op, ctx)
+		}
 		return nil, failure(op, err)
 	}
-	process := &Process{op: op, cancel: cancel, done: make(chan struct{})}
+	process := &Process{op: op, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	process.send = func(typed *insidepb.Typed) error {
 		return stream.Send(&insidepb.JoinRequest{Request: &insidepb.JoinRequest_Typed{Typed: typed}})
 	}
@@ -241,7 +258,8 @@ func (p *Process) Resize(size Size) error {
 }
 
 // Wait waits for the command to end and answers how it ended. It is safe
-// to call more than once. A stream that ends without saying how the
+// to call more than once. When the command ended because its ctx ended,
+// the error is the ctx's own, so errors.Is(err, ctx.Err()) is true. A stream that ends without saying how the
 // command ended is an unavailable error with code connection-lost, never
 // a success.
 func (p *Process) Wait() (Exit, error) {

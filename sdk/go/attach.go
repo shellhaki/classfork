@@ -30,6 +30,9 @@ func (i *InsideService) Attach(ctx context.Context, id MachineID, cmd Command) (
 	} else {
 		select {
 		case <-process.done:
+			if ctx.Err() != nil {
+				return nil, false, ctxError(op, ctx)
+			}
 			if codeOf(process.err) != "no-such-exec" {
 				return process, true, nil
 			}
@@ -60,6 +63,9 @@ func (i *InsideService) Attach(ctx context.Context, id MachineID, cmd Command) (
 	// Exec can also fail late with exec-name-taken, on the first read.
 	select {
 	case <-process.done:
+		if ctx.Err() != nil {
+			return nil, false, ctxError(op, ctx)
+		}
 		if codeOf(process.err) == "exec-name-taken" {
 			joinedProcess, joinErr := i.Join(ctx, id, cmd.Keep, cmd.Stdout, cmd.Stderr)
 			if joinErr != nil {
