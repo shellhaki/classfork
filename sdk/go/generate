@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Generates internal/pb from the API definitions inside the official npm package.
+# Needs: npm, protoc, protoc-gen-go, protoc-gen-go-grpc.
+set -euo pipefail
+VERSION=0.1.21
+cd "$(dirname "$0")"
+MODULE=github.com/shellhaki/classfork/sdk/go/internal/pb
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+(cd "$WORK" && npm pack --silent "virtax@$VERSION" >/dev/null && tar -xzf virtax-*.tgz)
+PROTO="$WORK/package/proto"
+
+FILES="virtax/not_given.proto
+virtax/machine/machine.proto virtax/machine/model.proto
+virtax/cluster/access.proto virtax/cluster/changes.proto virtax/cluster/cluster.proto
+virtax/cluster/ingress.proto virtax/cluster/storage.proto
+virtax/control/cluster.proto virtax/control/disk.proto virtax/control/inside.proto
+virtax/control/machine.proto virtax/control/network.proto virtax/control/point.proto"
+
+OPTS=()
+for f in $FILES; do
+  pkg=$(sed -n 's/^package \(.*\);/\1/p' "$PROTO/$f" | head -1)
+  dir=${pkg#virtax}; dir=${dir#.}; dir=${dir//.//}; dir=${dir:-root}
+  OPTS+=("--go_opt=M$f=$MODULE/$dir" "--go-grpc_opt=M$f=$MODULE/$dir")
+done
+
+rm -rf internal/pb && mkdir -p internal/pb
+# shellcheck disable=SC2086
+protoc -I "$PROTO" --go_out=internal/pb --go_opt=module="$MODULE" \
+  --go-grpc_out=internal/pb --go-grpc_opt=module="$MODULE" "${OPTS[@]}" $FILES
