@@ -4,7 +4,11 @@ This folder is Teammate A's. It holds everything needed to run virtax on one
 real server, make the lesson template point (`lesson-ready`), prove forking
 works with `vx` alone, and measure forking through our Go SDK.
 
-**Status: not yet run on a real server.** The Go code in
+**Status: run on a real server 2026-12-27** (virtax 0.1.24 on the
+boxd 16 vCPU/32 GiB machine `classfork-vm`; fork ladder 1/5/30 and
+`cmd/bench -n 30` passed, memory-survives-fork proven at visits=43;
+see `docs/results.md`). The text below is the original plan; where it
+says untested, results.md now has the real numbers. The Go code in
 `internal/machines` and `cmd/bench` was written against the Go SDK at commit
 `698c076` and the SDK's fake server; the install steps, Dockerfile and `vx`
 commands below are from the machines guide and the virtax docs and are

@@ -1,5 +1,103 @@
 # Results
 
+## virtax on classfork-vm (boxd 16 vCPU / 32 GiB, Frankfurt), 2026-12-27
+
+Server: boxd machine `classfork-vm`, 16 vCPU, 31.4 GiB RAM, 98G disk
+(86G free before install), Ubuntu 24.04.5, kernel `6.18.0-boxd6`,
+`/dev/kvm` present, passwordless sudo. Virtax **0.1.24** single-node
+(control + worker + ingress on the one host), pool file 48 GiB.
+Installer run from Amethyst; cluster state in `~/virtax-classfork/`
+on Amethyst (`.virtax-state` private, out of git). API reached from
+Amethyst through an SSH tunnel (`127.0.0.1:7400` ->
+`10.50.233.207:7400`); the API port is not public.
+
+Install note: preflight first refused the worker because the boxd
+guest kernel had no headers/config on the machine. Fixed by
+`apt-get install linux-headers-6.18.0-boxd6 dkms` from boxd's
+guest-kernel apt repo (already configured on the machine). This
+kernel has `CONFIG_MAPPING_DIRTY_HELPERS=y` and
+`CONFIG_VHOST_NET=y`; DKMS built and loaded `virtax_host`
+(ABI 2), worker joined healthy. `vx node list`: ctl-0, ingress-0,
+worker-0 all alive/serving.
+
+Lesson image: built from `infra/lesson` with podman on Amethyst,
+pushed anonymously to `ttl.sh/classfork-lesson-8e9dd239:24h`
+(24-hour expiry; rebuild/repush to a permanent registry before
+relying on it). Template machine `lesson` (1 CPU, 1 GiB), shop
+counter driven to exactly 42, captured as point `lesson-ready`
+(`pnt_6057c1fc5fd40b399c7e`); capture+wait 1.638s that run.
+
+### Fork ladder (vx alone, sequential, egress none)
+
+- `fork-test.sh 1`: fork 1 in 3174 ms, shop answered
+  `{"visits": 43, "cart": []}`.
+- `fork-test.sh 5`: 5/5 forks, 2964-3279 ms each, every fork
+  `visits: 43`.
+- `fork-test.sh 30`: **30/30 forks, every fork `visits: 43`**,
+  ~2.7-3.3 s each sequential. 31 machines coexisted (template +
+  30). Cluster memory in use stayed reported at 1.1 GiB of
+  31.4 GiB before and after (shared pages); pool grew
+  832 MiB -> 2.7 GiB. Cleanup removed every fork, disk and the
+  test network; only the `lesson` template machine remained.
+
+**Memory surviving a fork is proven live**: the counter lived only
+in the shop process's memory at 42 in the template, and every fork
+carried on at 43.
+
+### Benchmark (Go SDK, `cmd/bench`, 5 forks at a time)
+
+| n | capture lesson | whole class | one fork, middle | one fork, slowest | RAM promised | RAM really used (delta) |
+|---|---|---|---|---|---|---|
+| 1 | 823 ms | 2.951 s | 2.951 s | 2.951 s | 1.00 GiB | 0.00 GiB |
+| 5 | 819 ms | 3.174 s | 2.765 s | 3.174 s | 5.00 GiB | 0.00 GiB |
+| 30 | 816 ms | **18.931 s** | 3.158 s | 3.380 s | 30.00 GiB | 0.00 GiB |
+
+Bench removed everything it made (teacher, 30 forks, point,
+networks); verified afterwards: only `lesson` remained, pool back
+to 832 MiB. "RAM really used" is the worker's reported in-use
+delta, which did not move at this precision because fork memory is
+shared until written; it is not a claim that forks cost no RAM
+under load. Re-measure after students actually write memory.
+
+### Egress / terminal (on a fork of lesson-ready)
+
+- Default fork egress: internet unreachable (example.com timed
+  out), shop and exec fine.
+- `vx machine egress <fork> eth0 --all` first still timed out:
+  Docker on the host sets FORWARD policy DROP. Fixed with the
+  installer's named rules in `DOCKER-USER`
+  (`-s 10.64.0.0/10 -j ACCEPT` and established/related return),
+  persisted by systemd unit `classfork-virtax-forward.service`
+  on classfork-vm. After that, egress `--all`:
+  `https://example.com/` returned 200 from inside the fork.
+- Egress `--none`: example.com blocked (DNS resolution fails),
+  `vx machine exec` terminal still works, shop still answers
+  (`visits: 43`). Exam mode's terminal-with-internet-off holds.
+- Not yet tested: the Go `internetOn` rule set (private ranges +
+  mail ports denied, rest allowed) from inside a Go-made fork,
+  and student-to-student reachability between two Go-made forks
+  (each gets its own network by construction). Do both before
+  anyone outside the team joins.
+
+### Guide section 8 answers (virtax)
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Memory survives fork? | **Yes, proven**: 42 -> 43 in 1, 5 and 30 forks. |
+| 2 | Memory really shared? | Reported in-use did not move (1.1 GiB) with 31 idle machines; pool 832 MiB -> 2.7 GiB at 30 forks. Under-load sharing unmeasured. |
+| 3 | Room for 30 + extras? | Yes on this host: 30 forks + template ran together; promised 30 GiB against 31.4 GiB with 2x overcommit available. No `no-room`. |
+| 4 | Capture time? | Template capture+wait 1.638 s once; bench `CaptureLesson` 816-823 ms across n=1/5/30. |
+| 5 | Internet rules? | vx egress all/none proven on a fork (after DOCKER-USER fix). Go rule set untested from inside. |
+| 6 | Students reach each other? | Untested live; one network per fork by construction. |
+| 7 | Terminal with internet off? | Yes: exec + shop worked with egress none. |
+
+Next: Teammate B wires `MACHINES=virtax` (API on Amethyst via the
+SSH tunnel for now, or run the API on classfork-vm), opens a real
+shell through `internal/machines`, then stuck/reset reliability
+runs. Lesson image needs a permanent registry home.
+
+---
+
 ## boxd (hosted virtax), 2026-12-27
 
 Region: fra (Frankfurt). Date: 2026-12-27 (Lagos).
