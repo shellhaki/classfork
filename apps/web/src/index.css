@@ -1,36 +1,38 @@
 @import "tailwindcss";
 
-@font-face { font-family: Geist; src: url("/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Source Serif"; src: url("/source-serif.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: Onest; src: url("/onest.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 @theme {
-  --font-sans: Geist, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Source Serif", Georgia, serif;
+  --font-sans: Onest, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-  --color-paper: #f5f6f8;
-  --color-sheet: #ffffff;
-  --color-ink: #13233f;
-  --color-muted: #56627a;
-  --color-line: #d8dde6;
-  --color-marker: #ffd54a;
-  --color-live: #1a7f4b;
+  --color-paper: #ffffff;
+  --color-sand: #f4f1ed;
+  --color-ink: #17120f;
+  --color-muted: #635a53;
+  --color-line: #ddd6ce;
+  --color-sun: #ffd43a;
+  --color-orange: #ff6a33;
   --color-alarm: #b3261e;
-  --color-screen: #0f1626;
 }
 
 @layer base {
   body { @apply bg-paper text-ink antialiased; }
-  h1 { @apply font-serif font-semibold tracking-tight text-balance; }
+  h1 { @apply font-bold tracking-[-.045em] text-balance; }
   button:not(:disabled) { cursor: pointer; }
   a, button { touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
   dialog { margin: auto; }
 }
 
-/* The mark while a machine is being made: the desks fill one after another. */
+/* Blocks drop in one after another when a machine starts. */
 @media (prefers-reduced-motion: no-preference) {
-  .filling path { animation: fill 1.8s ease-in-out infinite; }
-  .filling path:nth-child(2) { animation-delay: .2s; }
-  .filling path:nth-child(3) { animation-delay: .4s; }
+  .blocks g { animation: drop .45s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+  .blocks g:nth-child(2) { animation-delay: .08s; }
+  .blocks g:nth-child(3) { animation-delay: .16s; }
+  @keyframes drop { from { opacity: 0; translate: 0 100px; } }
+
+  .filling > * { animation: fill 1.2s ease-in-out infinite; }
+  .filling > :nth-child(2) { animation-delay: .15s; }
+  .filling > :nth-child(3) { animation-delay: .3s; }
   @keyframes fill { 0%, 70%, 100% { opacity: 1; } 35% { opacity: .15; } }
 }

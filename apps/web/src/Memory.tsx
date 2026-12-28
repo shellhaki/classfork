@@ -7,7 +7,7 @@ export function Memory({ samples }: { samples: MemorySample[] }) {
   const last = samples.at(-1);
   return (
     <section aria-label="Server memory">
-      <dl className="grid grid-cols-2 gap-4">
+      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-1">
         <Figure label="RAM promised" bytes={last?.givenBytes} />
         <Figure label="RAM really used" bytes={last?.usedBytes} />
       </dl>
@@ -19,9 +19,9 @@ export function Memory({ samples }: { samples: MemorySample[] }) {
 function Figure({ label, bytes }: { label: string; bytes: number | undefined }) {
   return (
     <div className="flex flex-col-reverse">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="font-serif text-5xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
-        {bytes === undefined ? "–" : gib(bytes)}<span className="font-sans text-sm font-normal tracking-normal"> GiB</span>
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-5xl font-bold tracking-[-.05em] whitespace-nowrap">
+        {bytes === undefined ? "–" : gib(bytes)}<span className="text-lg font-semibold tracking-normal"> GiB</span>
       </dd>
     </div>
   );
@@ -52,11 +52,10 @@ function Graph({ samples, last }: { samples: MemorySample[]; last: MemorySample 
         <svg viewBox={`0 0 ${SLOTS} 100`} preserveAspectRatio="none" role="img"
           aria-label={`Memory over the last 5 minutes. Now ${gib(last.givenBytes)} GiB promised, ${gib(last.usedBytes)} GiB used, ${gib(last.totalBytes)} GiB in the server.`}
           className="h-full min-w-0 flex-1 border-b border-ink">
-          <polygon points={`${x(0)},100 ${used} ${SLOTS},100`} className="fill-ink/12" />
+          <polygon points={`${x(0)},100 ${line((s) => s.givenBytes)} ${SLOTS},100`} className="fill-line" />
+          <polygon points={`${x(0)},100 ${used} ${SLOTS},100`} className="fill-orange" />
           <g fill="none">
-            <line x1="0" x2={SLOTS} y1={y(last.totalBytes)} y2={y(last.totalBytes)} className="stroke-muted" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-            <polyline points={line((s) => s.givenBytes)} className="stroke-muted" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            <polyline points={used} className="stroke-ink" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            <line x1="0" x2={SLOTS} y1={y(last.totalBytes)} y2={y(last.totalBytes)} className="stroke-ink" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
         <div aria-hidden className="relative w-24 text-xs text-muted">

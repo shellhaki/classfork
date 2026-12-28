@@ -3,9 +3,10 @@ import { Link, useNavigate } from "react-router";
 import type { ClassView, MachineView } from "@classfork/shared";
 import { api } from "./api";
 import { useClass } from "./ClassPage";
+import { colours } from "./Blocks";
 import { Memory } from "./Memory";
 import { TopBar } from "./TopBar";
-import { AskFirst, Problem, State, useAction } from "./ui";
+import { AskFirst, Problem, State, useAction, WORD } from "./ui";
 
 export function Dashboard() {
   const { view, samples, connected, forkFailed } = useClass();
@@ -17,25 +18,25 @@ export function Dashboard() {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar>
-        <Link to={view.teacher.id} className="inline-flex min-h-11 items-center gap-3 rounded-lg px-4 text-sm font-medium inset-ring inset-ring-[#b9c1cf] hover:bg-paper">
-          My machine <span className="text-muted"><State state={view.teacher.state} /></span>
+        <Link to={view.teacher.id} className="inline-flex min-h-11 items-center gap-3 rounded-full bg-sand px-5 text-sm font-semibold hover:bg-line">
+          My machine <span className="font-medium text-muted"><State state={view.teacher.state} /></span>
         </Link>
         <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
           disabled={view.forking || fork.busy || view.teacher.state !== "live"}
           onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
       </TopBar>
 
-      <div className="grid flex-1 content-start gap-x-8 gap-y-7 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:px-6">
-        <section aria-label="How students join" className="lg:col-start-2">
-          <p className="text-sm text-muted">Join at <span className="break-all text-ink">{location.host}</span></p>
-          <strong data-code className="mt-1 block font-mono text-4xl font-semibold tracking-[.12em] select-all">{view.code}</strong>
+      <div className="grid flex-1 grid-cols-1 content-start gap-2 px-4 pb-4 lg:grid-cols-[minmax(0,1fr)_18.25rem] lg:grid-rows-[auto_1fr] lg:gap-x-5 lg:px-6">
+        <section aria-label="How students join" className="rounded-3xl bg-sun px-5 py-4 lg:col-start-2">
+          <p className="text-sm font-medium">Join at <span className="break-all">{location.host}</span></p>
+          <strong data-code className="block text-5xl leading-tight font-extrabold tracking-[.03em] select-all">{view.code}</strong>
         </section>
-        <main className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h1 className="min-w-0 truncate pb-1 text-4xl"><bdi>{view.name}</bdi></h1>
-            <p role="status" className="text-muted">
+        <main className="min-w-0 pt-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:pt-0">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h1 className="min-w-0 truncate pb-1 text-[2.75rem] leading-tight"><bdi>{view.name}</bdi></h1>
+            <p role="status" className="font-medium text-muted">
               {view.students.length} {view.students.length === 1 ? "student" : "students"}
-              {stuck.length > 0 && <>, <strong className="rounded bg-marker px-1.5 py-0.5 font-medium text-ink">{stuck.length} stuck</strong></>}
+              {stuck.length > 0 && <>, <strong className="rounded-full bg-ink px-3 py-1 font-semibold text-sun">{stuck.length} stuck</strong></>}
             </p>
           </div>
           {(problem || !connected) && (
@@ -45,22 +46,21 @@ export function Dashboard() {
             </div>
           )}
           {view.students.length === 0
-            ? <p className="border-y border-line bg-sheet px-6 py-16 text-center text-lg text-muted">Nobody has joined yet. Give students the code, and set up your machine while they come in.</p>
+            ? <p className="rounded-3xl bg-sand px-6 py-20 text-center text-2xl font-semibold tracking-tight text-balance">Nobody has joined yet. Give students the code, and set up your machine while they come in.</p>
             : (
-              // One ruled sheet, like a class register.
-              <ul className="grid grid-cols-2 border-t border-l border-line sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                {[...stuck, ...others].map((s) => <li key={s.id} className="border-r border-b border-line bg-sheet"><Student machine={s} /></li>)}
+              <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+                {[...stuck, ...others].map((s) => <li key={s.id} style={colours(s.id)}><Student machine={s} /></li>)}
               </ul>
             )}
         </main>
 
-        <aside className="flex flex-col gap-7 lg:col-start-2">
-          <div className="border-t border-line pt-6"><Memory samples={samples} /></div>
+        <aside className="flex flex-col gap-2 lg:col-start-2">
+          <div className="rounded-3xl bg-sand p-5"><Memory samples={samples} /></div>
           {view.debugs.length > 0 && (
-            <nav aria-label="Your copies" className="border-t border-line pt-5">
-              <h2 className="text-sm text-muted">Your copies</h2>
+            <nav aria-label="Your copies" className="rounded-3xl bg-sand px-5 py-4">
+              <h2 className="text-muted">Your copies</h2>
               {view.debugs.map((d) => (
-                <Link key={d.id} to={d.id} className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium hover:underline">
+                <Link key={d.id} to={d.id} className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold hover:underline">
                   <bdi className="min-w-0 truncate">{d.owner}</bdi><State state={d.state} removing={d.state === "resetting"} />
                 </Link>
               ))}
@@ -83,13 +83,17 @@ function question(view: ClassView) {
 function Student({ machine }: { machine: MachineView }) {
   const go = useNavigate();
   const { state, stuckSince, forkMs, problem } = machine;
+  const look = stuckSince ? "bg-ink text-white"
+    : state === "live" ? "bg-(--tint)"
+    : state === "error" ? "bg-white inset-ring-3 inset-ring-alarm"
+    : state === "waiting" ? "bg-sand" : "bg-sand animate-pulse motion-reduce:animate-none";
   return (
     <button type="button" onClick={() => void go(machine.id)}
-      className={`flex h-20 w-full flex-col justify-center gap-1 px-4 text-left -outline-offset-2 ${stuckSince ? "bg-marker hover:bg-[#ffcb1f]" : "hover:bg-paper"}`}>
-      <bdi className="block w-full truncate font-medium">{machine.owner}</bdi>
-      <span className={`line-clamp-2 w-full text-xs leading-tight ${stuckSince ? "font-medium" : "text-muted"}`}>
+      className={`flex h-20 w-full flex-col justify-between rounded-2xl px-3.5 py-3 text-left transition-[background-color,translate] duration-300 sm:h-28 hover:-translate-y-0.5 motion-reduce:transition-none ${look}`}>
+      <bdi className="block w-full truncate text-lg leading-tight font-bold tracking-tight">{machine.owner}</bdi>
+      <span className={`line-clamp-2 text-[.8125rem] leading-snug font-medium ${stuckSince ? "text-sun" : ""}`}>
         {stuckSince && <Stuck since={stuckSince} />}
-        {(!stuckSince || state !== "live") && <State state={state} />}
+        {(!stuckSince || state !== "live") && WORD[state]}
         {state === "live" && !stuckSince && forkMs !== null && <span className="tabular-nums"> in {(forkMs / 1000).toFixed(1)} s</span>}
         {state === "error" && <span className="text-alarm"> {problem}</span>}
       </span>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ClassView } from "@classfork/shared";
 import { api, CallFailed } from "./api";
+import { colours } from "./Blocks";
 import { Entrance } from "./Entrance";
 import { TopBar } from "./TopBar";
 import { Button, Field, Notice, Problem, useAction } from "./ui";
@@ -61,7 +62,7 @@ function Classes({ classes }: { classes: Summary[] }) {
   return (
     <><TopBar />
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-5 py-10">
-      <h1 className="text-4xl">Your classes</h1>
+      <h1 className="text-6xl">Your classes</h1>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -72,16 +73,16 @@ function Classes({ classes }: { classes: Summary[] }) {
         <div className="min-w-48 flex-1">
           <Field label="Name of the new class" value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="off" />
         </div>
-        <Button solid type="submit" className="min-h-12" disabled={busy}>{busy ? "Making it..." : "New class"}</Button>
+        <Button solid type="submit" className="min-h-12 px-7" disabled={busy}>{busy ? "Making it..." : "New class"}</Button>
         <div className="w-full empty:hidden">{error && <Problem text={error} />}</div>
       </form>
       {classes.length === 0 ? <p className="text-muted">No classes yet. Name one above to start your machine.</p> : (
-        <ul className="border-y border-line bg-sheet">
+        <ul className="flex flex-col gap-2">
           {classes.map((c) => (
-            <li key={c.id} className="border-line not-first:border-t">
-              <Link to={`/teach/${c.id}`} className="flex min-h-16 items-center justify-between gap-4 px-5 -outline-offset-2 hover:bg-paper">
-                <bdi className="min-w-0 truncate font-serif text-xl font-semibold">{c.name}</bdi>
-                <span className="font-mono tracking-widest">{c.code}</span>
+            <li key={c.id} style={colours(c.id)}>
+              <Link to={`/teach/${c.id}`} className="flex h-20 items-center gap-5 rounded-2xl bg-(--tint) px-6 hover:brightness-105">
+                <bdi className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">{c.name}</bdi>
+                <span className="font-semibold tracking-widest">{c.code}</span>
               </Link>
             </li>
           ))}
