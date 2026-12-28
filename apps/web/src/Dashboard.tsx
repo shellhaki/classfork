@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ClassView, MachineView } from "@classfork/shared";
 import { api } from "./api";
 import { useClass } from "./ClassPage";
+import { Logo } from "./Mark";
 import { Memory } from "./Memory";
-import { AskFirst, Problem, useAction } from "./ui";
-
-const WORD = { waiting: "Waiting", forking: "Forking", live: "Live", resetting: "Resetting", error: "Error" } as const;
+import { AskFirst, Problem, State, useAction } from "./ui";
 
 export function Dashboard() {
   const { view, samples, connected, forkFailed } = useClass();
@@ -16,56 +16,58 @@ export function Dashboard() {
   const problem = fork.error || (forkFailed ? "Fork class did not work. Student machines were not replaced. Try again." : "");
 
   return (
-    <div className="flex min-h-dvh flex-col gap-4 px-4 py-3 lg:px-6">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="min-w-0 flex-1 basis-48">
-          <Link to="/teach" className="text-sm underline">All classes</Link>
-          <h1 className="truncate text-xl font-semibold"><bdi>{view.name}</bdi></h1>
+    <div className="grid min-h-dvh content-start lg:grid-cols-[15rem_minmax(0,1fr)] lg:content-stretch">
+      <aside className="flex flex-col gap-4 p-4 lg:sticky lg:top-0 lg:h-dvh lg:gap-6 lg:overflow-y-auto lg:border-r lg:border-line lg:pt-6">
+        <div className="flex items-center justify-between lg:block lg:px-2"><Logo /></div>
+        <div className="key pointer-events-none rounded-xl p-4">
+          <h1 className="truncate text-base font-medium"><bdi>{view.name}</bdi></h1>
+          <p className="mt-3 text-xs text-muted">Join at <span className="break-all">{location.host}</span></p>
+          <strong data-code className="pointer-events-auto mt-1 block font-mono text-3xl font-medium tracking-[.08em] text-chalk select-all">{view.code}</strong>
         </div>
-        <p className="text-sm">
-          Join at {location.host} with
-          <strong className="ml-3 align-middle font-mono text-3xl tracking-widest select-all">{view.code}</strong>
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to={view.teacher.id} className="inline-flex min-h-11 items-center border border-black px-4 text-sm font-medium hover:bg-neutral-100">
-            My machine: {WORD[view.teacher.state]}
-          </Link>
-          <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
-            disabled={view.forking || fork.busy || view.teacher.state !== "live"}
-            onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
-        </div>
-        <div className="w-full text-right empty:hidden">
-          {problem && <Problem text={problem} />}
-          {!connected && <p role="status" className="text-sm">Connection lost. Reconnecting...</p>}
-        </div>
-      </header>
+        <nav aria-label="Class" className="grid gap-1 text-sm">
+          <Row to="/teach">← All classes</Row>
+          <Row to={view.teacher.id}>My machine <State state={view.teacher.state} /></Row>
+          {view.debugs.length > 0 && <h2 className="px-3 pt-3 text-xs tracking-normal text-muted">Your copies</h2>}
+          {view.debugs.map((d) => (
+            <Row key={d.id} to={d.id}>
+              <bdi className="min-w-0 truncate">{d.owner}</bdi><State state={d.state} removing={d.state === "resetting"} />
+            </Row>
+          ))}
+        </nav>
+      </aside>
 
-      <div className="border-y border-neutral-300 py-3"><Memory samples={samples} /></div>
-
-      <main className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold" role="status">
-          {view.students.length} {view.students.length === 1 ? "student" : "students"}
-          {stuck.length > 0 && `, ${stuck.length} stuck`}
-        </h2>
+      <main className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
+        <Memory samples={samples} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-xl font-medium" role="status">
+            {view.students.length} {view.students.length === 1 ? "student" : "students"}
+            {stuck.length > 0 && `, ${stuck.length} stuck`}
+          </h2>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            {!connected && <p role="status" className="text-sm text-muted">Connection lost. Reconnecting...</p>}
+            {problem && <Problem text={problem} />}
+            <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
+              disabled={view.forking || fork.busy || view.teacher.state !== "live"}
+              onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
+          </div>
+        </div>
         {view.students.length === 0
-          ? <p className="text-neutral-700">Nobody has joined yet. Give students the code above.</p>
+          ? <p className="rounded-2xl border border-dashed border-white/20 px-6 py-12 text-center text-muted">Nobody has joined yet. Give students the code, and set up your machine while they come in.</p>
           : (
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <ul className="grid grid-cols-2 gap-x-2 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
               {[...stuck, ...others].map((s) => <li key={s.id}><Tile machine={s} /></li>)}
             </ul>
           )}
-        {view.debugs.length > 0 && (
-          <p className="flex flex-wrap gap-x-4 text-sm">
-            <span className="font-semibold">Your copies</span>
-            {view.debugs.map((d) => (
-              <Link key={d.id} to={d.id} className="underline">
-                <bdi>{d.owner}</bdi>: {d.state === "resetting" ? "Removing" : WORD[d.state]}
-              </Link>
-            ))}
-          </p>
-        )}
       </main>
     </div>
+  );
+}
+
+function Row({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-muted hover:bg-white/6 hover:text-ink">
+      {children}
+    </Link>
   );
 }
 
@@ -79,18 +81,19 @@ function question(view: ClassView) {
 
 function Tile({ machine }: { machine: MachineView }) {
   const go = useNavigate();
+  const { state, stuckSince, forkMs, problem } = machine;
   return (
     <button type="button" onClick={() => void go(machine.id)}
-      className={`flex h-18 w-full flex-col justify-between border px-3 py-2 text-left ${machine.stuckSince
-        ? "border-black bg-black text-white hover:bg-neutral-800"
-        : "border-neutral-400 bg-white hover:border-black hover:bg-neutral-100"}`}>
-      <bdi className="block w-full truncate font-medium">{machine.owner}</bdi>
-      <span className="line-clamp-2 w-full text-xs leading-tight">
-        {machine.stuckSince && <Stuck since={machine.stuckSince} />}
-        {(!machine.stuckSince || machine.state !== "live") && WORD[machine.state]}
-        {machine.state === "live" && !machine.stuckSince && machine.forkMs !== null &&
-          <span className="font-mono">, forked in {(machine.forkMs / 1000).toFixed(1)} s</span>}
-        {machine.state === "error" && `: ${machine.problem}`}
+      className={`flex h-17 w-full flex-col justify-between rounded-xl px-3 py-2 text-left ${stuckSince
+        ? "bg-ink text-canvas shadow-[0_3px_0_#b9c4bb] hover:bg-white"
+        : "key"}`}>
+      <bdi className="block w-full truncate text-sm font-medium">{machine.owner}</bdi>
+      <span className={`line-clamp-2 w-full text-xs leading-tight ${stuckSince ? "font-medium" : "text-muted"}`}>
+        {stuckSince && <Stuck since={stuckSince} />}
+        {(!stuckSince || state !== "live") && <State state={state} />}
+        {state === "live" && !stuckSince && forkMs !== null &&
+          <span className="font-mono"> in {(forkMs / 1000).toFixed(1)} s</span>}
+        {state === "error" && ` ${problem}`}
       </span>
     </button>
   );

@@ -23,7 +23,7 @@ function Missing() {
   }, []);
   return (
     <FullPage>
-      <Notice text={late ? "This machine does not exist any more." : "Opening..."}>
+      <Notice working={!late} text={late ? "This machine does not exist any more." : "Opening..."}>
         {late && <Link to=".." relative="path" className="underline">Back to the class</Link>}
       </Notice>
     </FullPage>
@@ -55,9 +55,9 @@ function Machine({ machine }: { machine: MachineView }) {
 
   return (
     <FullPage>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
-        <Link to={back} className="inline-flex min-h-11 items-center text-sm underline">Back to the class</Link>
-        <h1 className="min-w-0 flex-1 basis-40 truncate text-sm font-semibold">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 p-3">
+        <Link to={back} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-muted hover:text-ink">← Back to the class</Link>
+        <h1 className="min-w-0 flex-1 basis-40 truncate text-sm font-medium tracking-normal">
           {kind === "teacher" && "Your machine. Fork class copies it as it is."}
           {kind === "student" && <><bdi>{machine.owner}</bdi>'s own machine{machine.stuckSince && ". Stuck"}</>}
           {kind === "debug" && <>Your copy of <bdi>{machine.owner}</bdi>'s machine. They keep working on theirs.</>}
@@ -80,11 +80,11 @@ function Machine({ machine }: { machine: MachineView }) {
           {!connected && <p role="status" className="text-sm">Connection lost. Reconnecting...</p>}
         </div>
       </header>
-      <main className="min-h-0 flex-1 border-t border-black">
+      <main className="min-h-0 flex-1 border-t border-line">
         {state === "live" && <LiveTerminal machineId={machine.id} />}
         {state === "waiting" && <Notice text="No machine yet. Fork class makes one." />}
-        {state === "forking" && <Notice text={kind === "debug" ? "Making your copy..." : "Making the machine..."} />}
-        {state === "resetting" && <Notice text={kind === "debug" ? "Removing the copy..." : "Getting a fresh machine..."} />}
+        {state === "forking" && <Notice working text={kind === "debug" ? "Making your copy..." : "Making the machine..."} />}
+        {state === "resetting" && <Notice working text={kind === "debug" ? "Removing the copy..." : "Getting a fresh machine..."} />}
         {state === "error" && (
           // The API's text says "Press Reset", and a copy has no reset.
           <Notice text={kind === "debug" ? "This copy did not work. Remove it and try again." : machine.problem ?? "Something went wrong."}>

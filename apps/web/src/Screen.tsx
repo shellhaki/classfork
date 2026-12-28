@@ -24,7 +24,7 @@ export function FullPage({ children }: { children: ReactNode }) {
       view.removeEventListener("scroll", fit);
     };
   }, []);
-  return <div ref={box} className="fixed inset-x-0 top-0 flex h-dvh flex-col bg-white">{children}</div>;
+  return <div ref={box} className="fixed inset-x-0 top-0 flex h-dvh flex-col bg-canvas">{children}</div>;
 }
 
 const BAR = [
@@ -38,11 +38,11 @@ export function LiveTerminal({ machineId }: { machineId: string }) {
   const armed = useRef(false);
   const [ctrl, setCtrl] = useState(false);
   const arm = (on: boolean) => { armed.current = on; setCtrl(on); };
-  const key = "h-12 min-w-0 border-l border-neutral-700 font-mono text-sm first:border-l-0 touch-manipulation select-none active:bg-neutral-600";
+  const size = "h-12 min-w-0 rounded-lg font-mono text-sm select-none";
 
   return (
-    <div className="flex h-full flex-col bg-black">
-      <div className="min-h-0 flex-1 overflow-hidden p-1">
+    <div className="flex h-full flex-col bg-well">
+      <div className="min-h-0 flex-1 overflow-hidden p-2">
         <Terminal machineId={machineId}
           onReady={(ready) => { handle.current = ready; if (matchMedia("(pointer: fine)").matches) ready.focus(); }}
           mapInput={(text) => {
@@ -53,11 +53,11 @@ export function LiveTerminal({ machineId }: { machineId: string }) {
           }} />
       </div>
       <div role="toolbar" aria-label="Terminal keys" onPointerDown={(e) => e.preventDefault()}
-        className="hidden shrink-0 grid-cols-7 border-t border-neutral-700 bg-neutral-900 text-white any-pointer-coarse:grid">
+        className="hidden shrink-0 grid-cols-7 gap-1.5 border-t border-line bg-canvas p-2 pb-3 any-pointer-coarse:grid">
         <button type="button" aria-pressed={ctrl} onClick={() => arm(!armed.current)}
-          className={`${key} ${ctrl ? "bg-white text-black underline" : ""}`}>Ctrl</button>
+          className={`${size} ${ctrl ? "bg-ink text-canvas underline" : "key"}`}>Ctrl</button>
         {BAR.map(([label, text, name]) => (
-          <button key={name} type="button" aria-label={name} className={key}
+          <button key={name} type="button" aria-label={name} className={`${size} key`}
             onClick={() => handle.current?.send(text)}>{label}</button>
         ))}
       </div>

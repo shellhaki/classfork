@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import type { MachineState } from "@classfork/shared";
+import { Mark } from "./Mark";
 import { CallFailed } from "./api";
 
 // Runs one call at a time and keeps its error, to show beside its button.
@@ -26,11 +28,11 @@ export function useAction() {
 
 export function Button({ solid, className = "", ...rest }: ComponentProps<"button"> & { solid?: boolean }) {
   const look = solid
-    ? "bg-black text-white hover:bg-neutral-700"
-    : "bg-white text-black hover:bg-neutral-100";
+    ? "bg-ink text-canvas hover:bg-white"
+    : "bg-white/8 text-ink inset-ring inset-ring-white/20 hover:bg-white/16";
   return (
     <button type="button" {...rest}
-      className={`min-h-11 border border-black px-4 text-sm font-medium whitespace-nowrap disabled:cursor-default disabled:border-neutral-300 disabled:bg-neutral-100 disabled:text-neutral-600 ${look} ${className}`} />
+      className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-medium whitespace-nowrap active:scale-98 disabled:cursor-default disabled:bg-white/8 disabled:text-muted disabled:active:scale-100 ${look} ${className}`} />
   );
 }
 
@@ -38,18 +40,37 @@ export function Field({ label, className = "", ...rest }: ComponentProps<"input"
   return (
     <label className="block text-sm font-medium">
       {label}
-      <input {...rest} className={`mt-1 block h-12 w-full border border-neutral-500 bg-white px-3 text-base font-normal ${className}`} />
+      <input {...rest} className={`mt-2 block h-12 w-full rounded-xl border border-white/30 bg-well px-4 text-base font-normal hover:border-white/50 focus:border-chalk ${className}`} />
     </label>
   );
 }
 
 export function Problem({ text }: { text: string }) {
-  return <p role="alert" className={text ? "text-sm font-medium" : "sr-only"}>{text}</p>;
+  return <p role="alert" className={text ? "text-sm font-medium text-alarm" : "sr-only"}>{text}</p>;
 }
 
-export function Notice({ text, children }: { text: string; children?: ReactNode }) {
+const LAMP: Record<MachineState, string> = {
+  waiting: "bg-white/35", live: "bg-chalk", forking: "bg-chalk animate-pulse motion-reduce:animate-none",
+  resetting: "bg-chalk animate-pulse motion-reduce:animate-none", error: "bg-alarm",
+};
+const WORD: Record<MachineState, string> = {
+  waiting: "Waiting", forking: "Forking", live: "Live", resetting: "Resetting", error: "Error",
+};
+
+// A lamp never stands alone: the word is always beside it.
+export function State({ state, removing }: { state: MachineState; removing?: boolean }) {
   return (
-    <div className="flex h-full min-h-64 flex-col items-center justify-center gap-4 p-6 text-center">
+    <span className="inline-flex items-center gap-1.5">
+      <i aria-hidden className={`size-1.5 shrink-0 rounded-[2px] ${LAMP[state]}`} />
+      {removing ? "Removing" : WORD[state]}
+    </span>
+  );
+}
+
+export function Notice({ text, children, working }: { text: string; children?: ReactNode; working?: boolean }) {
+  return (
+    <div className="flex h-full min-h-64 flex-col items-center justify-center gap-6 p-6 text-center">
+      <Mark className="size-16 text-ink" filling={working} />
       <p role="status" className="max-w-md text-lg text-balance">{text}</p>
       {children}
     </div>
@@ -69,9 +90,9 @@ export function AskFirst({ label, title, lost, yes, onYes, disabled, solid }: {
       <Button solid={solid} disabled={disabled} onClick={() => setOpen(true)}>{label}</Button>
       {open && (
         <dialog ref={box} onClose={() => setOpen(false)} aria-labelledby="ask-title" aria-describedby="ask-lost"
-          className="w-[min(26rem,calc(100vw-2rem))] border border-black bg-white p-6 text-black backdrop:bg-black/60">
+          className="w-[min(27rem,calc(100vw-2rem))] rounded-3xl bg-plate p-6 text-ink shadow-2xl inset-ring inset-ring-white/15 backdrop:bg-well/80">
           <h2 id="ask-title" className="text-lg font-semibold">{title}</h2>
-          <p id="ask-lost" className="mt-2">{lost}</p>
+          <p id="ask-lost" className="mt-2 text-muted">{lost}</p>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button autoFocus onClick={() => box.current?.close()}>Cancel</Button>
             <Button solid onClick={() => { box.current?.close(); onYes(); }}>{yes}</Button>

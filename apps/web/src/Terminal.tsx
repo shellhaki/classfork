@@ -17,7 +17,7 @@ export function Terminal({ machineId, onReady, mapInput }: {
   map.current = mapInput;
 
   useEffect(() => {
-    const term = new Xterm({ fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"), fontSize: 14, cursorBlink: true, scrollback: 5000 });
+    const term = new Xterm({ fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"), theme: { background: "#070a08", foreground: "#e6ebe4", cursor: "#8fd3ae", selectionBackground: "#8fd3ae55" }, fontSize: 14, cursorBlink: true, scrollback: 5000 });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
