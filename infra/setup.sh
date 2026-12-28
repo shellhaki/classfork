@@ -30,7 +30,7 @@ if ! boxd machine get "$VM" >/dev/null 2>&1; then
   read -r cpus memory <<<"$SIZE"
   boxd machine new "$VM" --vcpu "$cpus" --memory "$memory" --label app=classfork
 fi
-boxd ssh-config >/dev/null
+boxd ssh-config-sync >/dev/null
 on 'test -c /dev/kvm' || stop "cannot reach $VM over ssh, or it has no /dev/kvm"
 boxd machine config set "$VM" bot-protection off >/dev/null # its check page would stand in front of ours
 boxd machine proxy set-port --vm "$VM" --port 3000 >/dev/null
