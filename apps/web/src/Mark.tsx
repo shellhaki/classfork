@@ -10,7 +10,7 @@ export function Mark({ className, filling }: { className?: string; filling?: boo
   return (
     <svg viewBox="0 0 256 256" aria-hidden className={`${className} ${filling ? "filling" : ""}`}>
       {DESKS.map((d) => <path key={d} d={d} fill="currentColor" />)}
-      <rect className="fill-chalk" x="102" y="97" width="62" height="62" />
+      <rect className="fill-[#f2b90c]" x="102" y="97" width="62" height="62" />
     </svg>
   );
 }

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import type { ClassView } from "@classfork/shared";
 import { api, CallFailed } from "./api";
 import { Entrance } from "./Entrance";
-import { Logo } from "./Mark";
+import { TopBar } from "./TopBar";
 import { Button, Field, Notice, Problem, useAction } from "./ui";
 
 type Summary = Pick<ClassView, "id" | "name" | "code">;
@@ -59,9 +59,9 @@ function Classes({ classes }: { classes: Summary[] }) {
   const { run, busy, error } = useAction();
   const go = useNavigate();
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-10 px-6 py-8 sm:py-10">
-      <Logo />
-      <h1 className="text-4xl font-medium">Your classes</h1>
+    <><TopBar />
+    <main className="mx-auto flex max-w-3xl flex-col gap-8 px-5 py-10">
+      <h1 className="text-4xl">Your classes</h1>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -76,17 +76,17 @@ function Classes({ classes }: { classes: Summary[] }) {
         <div className="w-full empty:hidden">{error && <Problem text={error} />}</div>
       </form>
       {classes.length === 0 ? <p className="text-muted">No classes yet. Name one above to start your machine.</p> : (
-        <ul className="overflow-hidden rounded-2xl bg-plate inset-ring inset-ring-white/8">
+        <ul className="border-y border-line bg-sheet">
           {classes.map((c) => (
             <li key={c.id} className="border-line not-first:border-t">
-              <Link to={`/teach/${c.id}`} className="flex min-h-16 items-center justify-between gap-4 px-5 -outline-offset-2 hover:bg-white/6">
-                <bdi className="min-w-0 truncate font-medium">{c.name}</bdi>
-                <span className="font-mono tracking-widest text-chalk">{c.code}</span>
+              <Link to={`/teach/${c.id}`} className="flex min-h-16 items-center justify-between gap-4 px-5 -outline-offset-2 hover:bg-paper">
+                <bdi className="min-w-0 truncate font-serif text-xl font-semibold">{c.name}</bdi>
+                <span className="font-mono tracking-widest">{c.code}</span>
               </Link>
             </li>
           ))}
         </ul>
       )}
-    </main>
+    </main></>
   );
 }

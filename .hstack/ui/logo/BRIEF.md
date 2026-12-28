@@ -11,7 +11,7 @@ Clichés to avoid: books, caps, bulbs, torches, git branch diagrams, dinner fork
 3. Nested. A square C holding a smaller one. Reads as E.
 4. Trident. One stem, three pages. Dropped before drawing: too close to national and car emblems.
 
-Colours: ivory desks, chalkboard green machine. The green comes from the classroom and stays well away from innkeep's orange.
+Colours: ink blue desks, highlighter yellow machine. First drawn ivory and green on dark. Haki rejected that look on 28 December.
 
 ## Checked
 

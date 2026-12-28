@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ClassView, MachineView } from "@classfork/shared";
 import { api } from "./api";
 import { useClass } from "./ClassPage";
-import { Logo } from "./Mark";
 import { Memory } from "./Memory";
+import { TopBar } from "./TopBar";
 import { AskFirst, Problem, State, useAction } from "./ui";
 
 export function Dashboard() {
@@ -16,58 +15,60 @@ export function Dashboard() {
   const problem = fork.error || (forkFailed ? "Fork class did not work. Student machines were not replaced. Try again." : "");
 
   return (
-    <div className="grid min-h-dvh content-start lg:grid-cols-[15rem_minmax(0,1fr)] lg:content-stretch">
-      <aside className="flex flex-col gap-4 p-4 lg:sticky lg:top-0 lg:h-dvh lg:gap-6 lg:overflow-y-auto lg:border-r lg:border-line lg:pt-6">
-        <div className="flex items-center justify-between lg:block lg:px-2"><Logo /></div>
-        <div className="key pointer-events-none rounded-xl p-4">
-          <h1 className="truncate text-base font-medium"><bdi>{view.name}</bdi></h1>
-          <p className="mt-3 text-xs text-muted">Join at <span className="break-all">{location.host}</span></p>
-          <strong data-code className="pointer-events-auto mt-1 block font-mono text-3xl font-medium tracking-[.08em] text-chalk select-all">{view.code}</strong>
-        </div>
-        <nav aria-label="Class" className="grid gap-1 text-sm">
-          <Row to="/teach">← All classes</Row>
-          <Row to={view.teacher.id}>My machine <State state={view.teacher.state} /></Row>
-          {view.debugs.length > 0 && <h2 className="px-3 pt-3 text-xs tracking-normal text-muted">Your copies</h2>}
-          {view.debugs.map((d) => (
-            <Row key={d.id} to={d.id}>
-              <bdi className="min-w-0 truncate">{d.owner}</bdi><State state={d.state} removing={d.state === "resetting"} />
-            </Row>
-          ))}
-        </nav>
-      </aside>
+    <div className="flex min-h-dvh flex-col">
+      <TopBar>
+        <Link to={view.teacher.id} className="inline-flex min-h-11 items-center gap-3 rounded-lg px-4 text-sm font-medium inset-ring inset-ring-[#b9c1cf] hover:bg-paper">
+          My machine <span className="text-muted"><State state={view.teacher.state} /></span>
+        </Link>
+        <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
+          disabled={view.forking || fork.busy || view.teacher.state !== "live"}
+          onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
+      </TopBar>
 
-      <main className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
-        <Memory samples={samples} />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-xl font-medium" role="status">
-            {view.students.length} {view.students.length === 1 ? "student" : "students"}
-            {stuck.length > 0 && `, ${stuck.length} stuck`}
-          </h2>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2">
-            {!connected && <p role="status" className="text-sm text-muted">Connection lost. Reconnecting...</p>}
-            {problem && <Problem text={problem} />}
-            <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
-              disabled={view.forking || fork.busy || view.teacher.state !== "live"}
-              onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
+      <div className="grid flex-1 content-start gap-x-8 gap-y-7 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:px-6">
+        <section aria-label="How students join" className="lg:col-start-2">
+          <p className="text-sm text-muted">Join at <span className="break-all text-ink">{location.host}</span></p>
+          <strong data-code className="mt-1 block font-mono text-4xl font-semibold tracking-[.12em] select-all">{view.code}</strong>
+        </section>
+        <main className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h1 className="min-w-0 truncate pb-1 text-4xl"><bdi>{view.name}</bdi></h1>
+            <p role="status" className="text-muted">
+              {view.students.length} {view.students.length === 1 ? "student" : "students"}
+              {stuck.length > 0 && <>, <strong className="rounded bg-marker px-1.5 py-0.5 font-medium text-ink">{stuck.length} stuck</strong></>}
+            </p>
           </div>
-        </div>
-        {view.students.length === 0
-          ? <p className="rounded-2xl border border-dashed border-white/20 px-6 py-12 text-center text-muted">Nobody has joined yet. Give students the code, and set up your machine while they come in.</p>
-          : (
-            <ul className="grid grid-cols-2 gap-x-2 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-              {[...stuck, ...others].map((s) => <li key={s.id}><Tile machine={s} /></li>)}
-            </ul>
+          {(problem || !connected) && (
+            <div className="mb-3">
+              {problem && <Problem text={problem} />}
+              {!connected && <p role="status" className="text-sm text-muted">Connection lost. Reconnecting...</p>}
+            </div>
           )}
-      </main>
-    </div>
-  );
-}
+          {view.students.length === 0
+            ? <p className="border-y border-line bg-sheet px-6 py-16 text-center text-lg text-muted">Nobody has joined yet. Give students the code, and set up your machine while they come in.</p>
+            : (
+              // One ruled sheet, like a class register.
+              <ul className="grid grid-cols-2 border-t border-l border-line sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {[...stuck, ...others].map((s) => <li key={s.id} className="border-r border-b border-line bg-sheet"><Student machine={s} /></li>)}
+              </ul>
+            )}
+        </main>
 
-function Row({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Link to={to} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-muted hover:bg-white/6 hover:text-ink">
-      {children}
-    </Link>
+        <aside className="flex flex-col gap-7 lg:col-start-2">
+          <div className="border-t border-line pt-6"><Memory samples={samples} /></div>
+          {view.debugs.length > 0 && (
+            <nav aria-label="Your copies" className="border-t border-line pt-5">
+              <h2 className="text-sm text-muted">Your copies</h2>
+              {view.debugs.map((d) => (
+                <Link key={d.id} to={d.id} className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium hover:underline">
+                  <bdi className="min-w-0 truncate">{d.owner}</bdi><State state={d.state} removing={d.state === "resetting"} />
+                </Link>
+              ))}
+            </nav>
+          )}
+        </aside>
+      </div>
+    </div>
   );
 }
 
@@ -79,21 +80,18 @@ function question(view: ClassView) {
     : { title: "Fork your machine for the class?", yes: "Fork class", lost: "Everyone gets a copy of your machine as it is now. No student work is lost." };
 }
 
-function Tile({ machine }: { machine: MachineView }) {
+function Student({ machine }: { machine: MachineView }) {
   const go = useNavigate();
   const { state, stuckSince, forkMs, problem } = machine;
   return (
     <button type="button" onClick={() => void go(machine.id)}
-      className={`flex h-17 w-full flex-col justify-between rounded-xl px-3 py-2 text-left ${stuckSince
-        ? "bg-ink text-canvas shadow-[0_3px_0_#b9c4bb] hover:bg-white"
-        : "key"}`}>
-      <bdi className="block w-full truncate text-sm font-medium">{machine.owner}</bdi>
+      className={`flex h-20 w-full flex-col justify-center gap-1 px-4 text-left -outline-offset-2 ${stuckSince ? "bg-marker hover:bg-[#ffcb1f]" : "hover:bg-paper"}`}>
+      <bdi className="block w-full truncate font-medium">{machine.owner}</bdi>
       <span className={`line-clamp-2 w-full text-xs leading-tight ${stuckSince ? "font-medium" : "text-muted"}`}>
         {stuckSince && <Stuck since={stuckSince} />}
         {(!stuckSince || state !== "live") && <State state={state} />}
-        {state === "live" && !stuckSince && forkMs !== null &&
-          <span className="font-mono"> in {(forkMs / 1000).toFixed(1)} s</span>}
-        {state === "error" && ` ${problem}`}
+        {state === "live" && !stuckSince && forkMs !== null && <span className="tabular-nums"> in {(forkMs / 1000).toFixed(1)} s</span>}
+        {state === "error" && <span className="text-alarm"> {problem}</span>}
       </span>
     </button>
   );

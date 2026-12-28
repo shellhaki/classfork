@@ -38,6 +38,10 @@ func main() {
 	}
 }
 
+// virtax refreshes its memory figure about every half minute, so a reading
+// taken sooner can still be the old one.
+const settle = 75 * time.Second
+
 // What a student's machine does in -work: change some files, run a small
 // program, then keep 50 MiB of random bytes, which no two machines share.
 const workload = `import os, pathlib, subprocess, time
@@ -154,7 +158,7 @@ func run(ctx context.Context, backend string, count int, work bool) (err error) 
 	}
 
 	select { // let the server report its memory
-	case <-time.After(10 * time.Second):
+	case <-time.After(settle):
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -181,7 +185,7 @@ func run(ctx context.Context, backend string, count int, work bool) (err error) 
 			return failed
 		}
 		select {
-		case <-time.After(10 * time.Second):
+		case <-time.After(settle):
 		case <-ctx.Done():
 			return ctx.Err()
 		}

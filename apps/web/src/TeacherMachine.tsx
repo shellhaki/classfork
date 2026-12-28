@@ -57,7 +57,7 @@ function Machine({ machine }: { machine: MachineView }) {
     <FullPage>
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 p-3">
         <Link to={back} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-muted hover:text-ink">← Back to the class</Link>
-        <h1 className="min-w-0 flex-1 basis-40 truncate text-sm font-medium tracking-normal">
+        <h1 className="min-w-0 flex-1 basis-40 truncate font-sans text-sm font-medium tracking-normal">
           {kind === "teacher" && "Your machine. Fork class copies it as it is."}
           {kind === "student" && <><bdi>{machine.owner}</bdi>'s own machine{machine.stuckSince && ". Stuck"}</>}
           {kind === "debug" && <>Your copy of <bdi>{machine.owner}</bdi>'s machine. They keep working on theirs.</>}
@@ -80,7 +80,7 @@ function Machine({ machine }: { machine: MachineView }) {
           {!connected && <p role="status" className="text-sm">Connection lost. Reconnecting...</p>}
         </div>
       </header>
-      <main className="min-h-0 flex-1 border-t border-line">
+      <main className="min-h-0 flex-1 lg:px-3 lg:pb-3">
         {state === "live" && <LiveTerminal machineId={machine.id} />}
         {state === "waiting" && <Notice text="No machine yet. Fork class makes one." />}
         {state === "forking" && <Notice working text={kind === "debug" ? "Making your copy..." : "Making the machine..."} />}
