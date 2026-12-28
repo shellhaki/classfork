@@ -1,10 +1,12 @@
 package machines
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	virtax "github.com/shellhaki/classfork/sdk/go"
@@ -246,5 +248,35 @@ func (v *Virtax) ReadMemory(ctx context.Context) (Memory, error) {
 	}
 	memory := Memory{At: time.Now(), Machines: len(list)}
 	memory.Given, memory.Used, memory.Total = sumWorkerMemory(nodes)
+	// virtax passes on a worker's memory in use only after a big change, so
+	// it can be hundreds of MiB behind. Read it here when this is the worker.
+	if file, err := os.Open("/proc/meminfo"); err == nil {
+		defer file.Close()
+		if used, total := readMeminfo(file); used > 0 && total == memory.Total {
+			memory.Used = used
+		}
+	}
 	return memory, nil
+}
+
+// readMeminfo gives the bytes in use and in total, or zeros when unreadable.
+func readMeminfo(from io.Reader) (used, total uint64) {
+	var free uint64
+	for lines := bufio.NewScanner(from); lines.Scan(); {
+		var name string
+		var kib uint64
+		if n, _ := fmt.Sscanf(lines.Text(), "%s %d", &name, &kib); n != 2 {
+			continue
+		}
+		switch name {
+		case "MemTotal:":
+			total = kib << 10
+		case "MemAvailable:":
+			free = kib << 10
+		}
+	}
+	if free == 0 || free > total {
+		return 0, 0
+	}
+	return total - free, total
 }
