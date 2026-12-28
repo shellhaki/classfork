@@ -61,6 +61,6 @@ function Loaded({ classId }: { classId: string }) {
   }, [classId, go]);
 
   if (missing) return <Notice text="This class does not exist."><Link className="underline" to="/teach">Your classes</Link></Notice>;
-  if (!view) return <Notice text="Loading the class..." />;
+  if (!view) return <Notice working text="Opening the class..." />;
   return <Outlet context={{ view, samples, connected, forkFailed } satisfies Shared} />;
 }

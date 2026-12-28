@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { StudentView } from "@classfork/shared";
 import { api, CallFailed } from "./api";
+import { Entrance } from "./Entrance";
 import { Button, Field, Problem, useAction } from "./ui";
 
 export function Join() {
@@ -12,11 +13,7 @@ export function Join() {
   const go = useNavigate();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 p-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Join your class</h1>
-        <p className="mt-2 text-neutral-700">You get your own Linux machine, already set up by your teacher.</p>
-      </div>
+    <Entrance title="Join your class" text="You get your own Linux machine, already set up by your teacher.">
       <form className="flex flex-col gap-4" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -38,6 +35,6 @@ export function Join() {
         <Button solid type="submit" disabled={busy}>{busy ? "Joining..." : "Join"}</Button>
         <Problem text={error} />
       </form>
-    </main>
+    </Entrance>
   );
 }
