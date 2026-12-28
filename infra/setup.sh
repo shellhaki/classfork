@@ -29,11 +29,13 @@ if ! boxd machine get "$VM" >/dev/null 2>&1; then
   [[ ${2:-} == --new ]] || stop "There is no machine called $VM. Add --new to make one. It costs credits while it runs."
   read -r cpus memory <<<"$SIZE"
   boxd machine new "$VM" --vcpu "$cpus" --memory "$memory" --label app=classfork
+  made=1
 fi
 boxd ssh-config-sync >/dev/null
 on 'test -c /dev/kvm' || stop "cannot reach $VM over ssh, or it has no /dev/kvm"
 boxd machine config set "$VM" bot-protection off >/dev/null # its check page would stand in front of ours
 boxd machine proxy set-port --vm "$VM" --port 3000 >/dev/null
+[[ -z ${made:-} ]] || boxd machine config set "$VM" auto-hibernate.timeout 3600 >/dev/null
 
 step "Packages"
 on 'dpkg -s linux-headers-$(uname -r) dkms jq sqlite3 >/dev/null 2>&1 || {
@@ -118,7 +120,6 @@ cat <<DONE
 
 $VM is set up: https://$VM.boxd.sh
 - Teacher password: ${fresh:+a random one for now. }./infra/password.sh $VM sets yours.
-- It may sleep when nobody uses it. For a live demo, turn that off (it then costs credits day and night):
-    boxd machine config set $VM auto-suspend.timeout 0
-    boxd machine config set $VM auto-hibernate.timeout 0
+- It sleeps after an hour without visitors, and wakes when somebody opens it. To keep it awake
+  (it then costs credits day and night):  boxd machine config set $VM auto-hibernate.timeout 0
 DONE
