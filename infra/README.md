@@ -1,20 +1,11 @@
 # infra — server, lesson image, template, benchmark
 
-This folder is Teammate A's. It holds everything needed to run virtax on one
-real server, make the lesson template point (`lesson-ready`), prove forking
-works with `vx` alone, and measure forking through our Go SDK.
+Everything needed to run virtax on one real server, make the lesson's template
+point (`lesson-ready`), prove that forking works, and test a deployed Classfork.
 
-**Status: run on a real server 2026-12-27** (virtax 0.1.24 on the
-boxd 16 vCPU/32 GiB machine `classfork-vm`; fork ladder 1/5/30 and
-`cmd/bench -n 30` passed, memory-survives-fork proven at visits=43;
-see `docs/results.md`). The text below is the original plan; where it
-says untested, results.md now has the real numbers. The Go code in
-`internal/machines` and `cmd/bench` was written against the Go SDK at commit
-`698c076` and the SDK's fake server; the install steps, Dockerfile and `vx`
-commands below are from the machines guide and the virtax docs and are
-untested on real hardware. Expect to adjust them on the first server. Any
-time or memory number quoted from these steps is meaningless until a real
-`cmd/bench` run is saved in `docs/results.md` with the server type and date.
+Used on two servers, on 27 and 28 December 2026. What happened, with numbers,
+is in [docs/results.md](../docs/results.md). Deploying Classfork itself is in
+[DEPLOY.md](DEPLOY.md).
 
 ## What's here
 
@@ -23,6 +14,10 @@ time or memory number quoted from these steps is meaningless until a real
 | `lesson/Dockerfile`, `lesson/start.sh`, `lesson/new-identity.sh`, `lesson/shop.py` | The demo lesson image: a tiny shop with a bug, running on `127.0.0.1:8000` with redis. Its visit counter lives only in memory, so a fork showing the same number proves running memory was copied. |
 | `make-template.sh` | Builds the `lesson-ready` point from a pushed lesson image. |
 | `fork-test.sh` | Forks the template N times with `vx` alone, checks each fork answers, removes what it made. |
+| `deploy.sh`, `install.sh`, `check.py` | Put Classfork on the server, and check it from outside. See `DEPLOY.md`. |
+| `class_test.py` | A full class with every terminal in use. It leaves the class running. |
+| `isolation-test.sh` | What a student's machine can and cannot reach. |
+| `clean-classes.sh` | Lists what classes left on the server. With `--yes`, removes it. |
 | `cluster.toml.example` | Single-node `cluster.toml` draft with placeholders. Start from `./virtax-install init` output instead; see its header. |
 
 ## 1. The server
@@ -88,8 +83,9 @@ Safety, non-negotiable:
 
 ## 3. Make the template
 
-The image must be somewhere the server can download it. A public GitHub
-package (ghcr.io) is simplest; put no secrets in it.
+The server downloads the image, so it must be in a registry. Ours is
+`ghcr.io/shellhaki/classfork-lesson:1`. To make your own, use a public GitHub
+package and put no secrets in it.
 
 ```bash
 docker build --platform linux/amd64 -t ghcr.io/OWNER/classfork-lesson:1 infra/lesson
@@ -128,14 +124,14 @@ lines show memory before and after. The script removes what it made.
 
 ## 5. Benchmark through the Go SDK
 
-Real server only — `cmd/bench` forks, measures and cleans up everything it
+Run it on the server itself, or its memory figures are out of date. `-work`
+also makes every fork use memory. `cmd/bench` forks, measures and cleans up everything it
 made, including on Ctrl+C:
 
 ```bash
-go run ./cmd/bench -n 1
-go run ./cmd/bench -n 5
-go run ./cmd/bench -n 30
-go run ./cmd/bench -n 50
+go run ./cmd/bench -n 1 -work
+go run ./cmd/bench -n 5 -work
+go run ./cmd/bench -n 30 -work
 ```
 
 It prints the whole-class time, the middle and slowest single fork, and the
@@ -145,26 +141,7 @@ tells you anything. Save every real result in `docs/results.md` with the
 date, server type, memory, kernel and virtax version. Those are the only
 numbers we may quote.
 
-## 6. First-server questions (machines guide, section 8)
-
-Answer each on the first real server and record it in `docs/results.md`:
-
-- [ ] Does memory survive a fork? Set the shop counter to 42, fork, read it
-      in the fork. (If it goes wrong, ask in Discord — the whole demo rests
-      on this.)
-- [ ] How much memory is really shared? `cmd/bench -n 30`, then again after
-      using the machines for 10 minutes.
-- [ ] Is there room for 30 plus extras? Watch for the `no-room` error.
-      (Bigger server, or a 512 MiB lesson.)
-- [ ] How long does a capture take? Time `CaptureLesson` and
-      `ForkForTeacher`; tell Haki so the waiting screen is honest.
-- [ ] Do our internet rules work? In a fork: `curl https://example.com`
-      works, the server's private address does not. (Fix the rules before
-      anyone outside the team joins.)
-- [ ] Can two students reach each other? From one fork, connect to the
-      other's address. (Stop and fix if yes — a safety problem.)
-- [ ] Does the terminal work with internet off?
-      `SetInternet(ctx, ref, false)`, then type. (If not, exam mode is cut.)
+## 6. When something fails
 
 Errors you will meet: `no-room` (promised memory full — remove old machines:
 `vx machine list`), `not-ready` (wait; our code already does),

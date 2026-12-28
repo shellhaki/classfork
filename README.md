@@ -1,5 +1,96 @@
 # Classfork
 
-One server gives every student in a class their own real Linux machine, in the browser. The teacher sets up one live machine, and Classfork forks it, running programs included, for everyone.
+Classfork copies one live Linux machine to a whole class.
 
-The virtax SDK for Go is in [`sdk/go`](sdk/go). The rest is being built.
+The teacher sets up one machine: files, a database, a web server that is already running. They press **Fork class**. A few seconds later every student has their own copy in the browser, with the same programs still running from the same point. Students install nothing, and a phone is enough.
+
+![The teacher's dashboard with 28 student machines on one server](docs/dashboard.png)
+
+*28 real machines on one 16 GB server, 28 December 2026. The names are made up.*
+
+- **I'm stuck.** The student presses a button and their tile turns black on the teacher's screen. The teacher opens a live copy of that student's machine and debugs it. The student never stops typing.
+- **Reset.** A broken machine is replaced by a fresh one from the start of the lesson, in under a second.
+- **Memory.** The dashboard shows how much memory the machines were promised and how much the server really uses.
+
+## Why it needs virtax
+
+A container image or a virtual machine image holds files. Start 30 of them and you get 30 machines booting from zero. Whatever was running in the teacher's machine is gone.
+
+[virtax](https://github.com/boxd-sh/virtax) can freeze a *running* machine into a **point**: its memory and its disks at one instant. Every fork starts from there, in the middle of what it was doing. Forks share the memory that nobody has changed, so 28 machines of 1 GiB fit in a server that does not have 28 GiB.
+
+Our proof is a counter that lives only in a program's memory. The teacher's counter says 43. Every student's next answer is 44.
+
+## How it works
+
+```
+ browser ── HTTPS and WebSocket ──► Classfork API (Go, SQLite)
+                                        │
+                                        │  our Go SDK (sdk/go)
+                                        ▼
+                                      virtax
+                                        │
+     teacher's machine ── capture ──► point ──┬─► Ada's machine
+                                              ├─► Bola's machine
+                                              └─► ... five at a time
+
+     Ada is stuck ── capture ──► point ──► the teacher's copy of Ada's machine
+```
+
+- Every student machine has its own network, so students cannot reach each other. Machines reach the internet, but not our server, private networks or mail ports.
+- A new fork gets its own machine ID, host keys and random seed, because a copy would otherwise share them.
+- If a tab closes or the network drops, the shell keeps running and the terminal joins it again.
+
+| Folder | What is in it |
+|---|---|
+| [`sdk/go`](sdk/go) | the virtax SDK for Go |
+| [`internal/machines`](internal/machines) | lessons, student copies and debug copies, on top of the SDK |
+| [`internal/api`](internal/api) | classes, sign-in, live updates and terminals |
+| [`apps/web`](apps/web) | the web app (React) |
+| [`infra`](infra) | the lesson image, deploying, and tests for a real server |
+
+## What is new
+
+**A Go SDK for virtax.** virtax has SDKs for TypeScript, Rust and Python, but none for Go. We wrote one, and Classfork runs on it. It covers machines, points, forks, disks, networks, internet rules, commands and interactive shells you can leave and join again. It never repeats a call that may already have worked. It is a separate Go module, so you can use it without Classfork. See its [README](sdk/go/README.md).
+
+## Numbers
+
+Measured on 28 December 2026 with `cmd/bench` on a boxd machine with 4 vCPU (AMD EPYC) and 16 GB of memory, running virtax 0.1.24. Each student machine has 1 CPU and 1 GiB.
+
+| Students | Freeze the teacher's machine | Whole class forked | One fork, middle | One fork, slowest |
+|---|---|---|---|---|
+| 1 | 69 ms | 0.21 s | 210 ms | 210 ms |
+| 5 | 65 ms | 0.54 s | 467 ms | 543 ms |
+| 24 | 72 ms | 2.40 s | 457 ms | 648 ms |
+| 28 | 76 ms | 2.97 s | 511 ms | 771 ms |
+
+The 28 machines were promised 28 GiB. They added 0.46 GiB to what the server was using while idle, and 2.1 GiB while each one kept 50 MiB of its own data in memory, edited files and ran a small Python program. Real lessons can use more or less.
+
+A test class of 27 through the web address, on the same server: all 27 terminals answered at once and carried on from the teacher's counter. Ten rounds of stuck, debug, remove copy and reset passed 50 of 50 checks.
+
+Commands and full output are in [docs/results.md](docs/results.md).
+
+## Try it without a server
+
+The API can run with fake machines, which echo what you type. You need Go 1.27 and Node 22 or later.
+
+```bash
+git clone https://github.com/shellhaki/classfork && cd classfork
+npm --prefix apps/web ci && npm --prefix apps/web run build
+MACHINES=fake TEACHER_PASSWORD=dev go run ./cmd/api
+```
+
+Open <http://localhost:3000/teach> and sign in with `dev`. Make a class, then join it as a student from a private window at <http://localhost:3000>. The fake machines invent their memory figures.
+
+Tests: `go test -race ./...`
+
+## Run it on a real server
+
+You need an x86-64 Linux server with KVM. [infra/README.md](infra/README.md) covers virtax and the lesson image, and [infra/DEPLOY.md](infra/DEPLOY.md) covers Classfork.
+
+## What does not work yet
+
+- Every class starts from the same lesson. To change it, someone has to make a new template on the server.
+- There is one teacher password, not one account per teacher.
+- A class cannot be ended from the web app. `infra/clean-classes.sh` removes them on the server.
+- If the server restarts, the running machines are lost, as in a power cut.
+- We have tested up to 28 students through the benchmark and 27 through the web app, on one server. We have not tested it with a real class yet.
