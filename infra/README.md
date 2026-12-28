@@ -14,6 +14,7 @@ is in [docs/results.md](../docs/results.md). Deploying Classfork itself is in
 | `lesson/Dockerfile`, `lesson/start.sh`, `lesson/new-identity.sh`, `lesson/shop.py` | The demo lesson image: a tiny shop with a bug, running on `127.0.0.1:8000` with redis. Its visit counter lives only in memory, so a fork showing the same number proves running memory was copied. |
 | `make-template.sh` | Builds the `lesson-ready` point from a pushed lesson image. |
 | `fork-test.sh` | Forks the template N times with `vx` alone, checks each fork answers, removes what it made. |
+| `setup.sh`, `password.sh` | Set up a whole boxd machine with one command, and set the teacher password. |
 | `deploy.sh`, `install.sh`, `check.py` | Put Classfork on the server, and check it from outside. See `DEPLOY.md`. |
 | `class_test.py` | A full class with every terminal in use. It leaves the class running. |
 | `isolation-test.sh` | What a student's machine can and cannot reach. |

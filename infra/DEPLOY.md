@@ -1,6 +1,6 @@
 # Deploying Classfork
 
-Everything runs on one boxd machine, `classfork-vm`. virtax is already there. We add one Go program that serves both the API and the web page.
+Everything runs on one boxd machine: virtax, the student machines, and one Go program that serves both the API and the web page.
 
 ```
 phone or laptop -> https://classfork-vm.boxd.sh -> API on port 3000 -> virtax on port 7400 -> student machines
@@ -8,7 +8,25 @@ phone or laptop -> https://classfork-vm.boxd.sh -> API on port 3000 -> virtax on
 
 boxd gives us the HTTPS address and passes WebSockets through, so there is no nginx, certificate or domain to set up.
 
-`deploy.sh` and `install.sh` were tested with stand-ins for boxd and systemd. The first real run is yours, so read what it prints.
+## The short way
+
+`infra/setup.sh` sets up a machine, and skips every step that is already done. It was used to build https://classfork.boxd.sh from nothing on 28 December 2026, in 3 minutes.
+
+```bash
+./infra/setup.sh classfork --new      # makes the boxd machine too, which costs credits
+./infra/password.sh classfork         # sets the teacher password, asks for it
+```
+
+On `classfork-vm`, virtax and the lesson are already there. Copy the folder virtax was installed from (`~/virtax-classfork`, private) to your computer first. The script reads the key from it, and does not reinstall virtax or remake the lesson:
+
+```bash
+STATE=~/virtax-classfork ./infra/setup.sh classfork-vm
+./infra/password.sh classfork-vm
+```
+
+It has not been run on `classfork-vm` yet. After that, `VM=NAME ./infra/deploy.sh` puts a new version live.
+
+The rest of this page is the same thing by hand, for `classfork-vm`, and what to do when something is wrong.
 
 ## 1. Your computer (once)
 
