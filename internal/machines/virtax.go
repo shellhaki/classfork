@@ -96,7 +96,9 @@ func (v *Virtax) fork(ctx context.Context, from virtax.PointID, name string) (re
 	short, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	done, err := v.client.Inside.Run(short, machine.ID, virtax.Command{
-		Args: []string{"/opt/classfork/new-identity.sh"},
+		// The name is what students see in their prompt. Without this it is a
+		// long id that fills half of a phone's screen.
+		Args: []string{"sh", "-c", `/opt/classfork/new-identity.sh && hostname classfork && echo "127.0.1.1 classfork" >> /etc/hosts`},
 	})
 	if err != nil {
 		return Ref{}, fmt.Errorf("give %s its own identity: %w", name, err)
