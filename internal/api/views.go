@@ -1,6 +1,9 @@
 package api
 
-import "database/sql"
+import (
+	"database/sql"
+	"slices"
+)
 
 type MachineView struct {
 	ID         string  `json:"id"`
@@ -75,9 +78,9 @@ func (s *Service) class(id string) (ClassView, error) {
 	return v, rows.Err()
 }
 
-func list(db *sql.DB) ([]Summary, error) {
+func list(db *sql.DB, only []string) ([]Summary, error) {
 	out := []Summary{}
-	rows, e := db.Query("SELECT id,name,code FROM classes ORDER BY rowid DESC")
+	rows, e := db.Query("SELECT id,name,code FROM classes WHERE ending='' ORDER BY rowid DESC")
 	if e != nil {
 		return nil, e
 	}
@@ -87,7 +90,9 @@ func list(db *sql.DB) ([]Summary, error) {
 		if e = rows.Scan(&v.ID, &v.Name, &v.Code); e != nil {
 			return nil, e
 		}
-		out = append(out, v)
+		if slices.Contains(only, v.ID) {
+			out = append(out, v)
+		}
 	}
 	return out, rows.Err()
 }

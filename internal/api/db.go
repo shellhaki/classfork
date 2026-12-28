@@ -13,6 +13,11 @@ CREATE TABLE IF NOT EXISTS classes (
   point TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS teaching (
+  token_hash TEXT NOT NULL,
+  class_id TEXT NOT NULL REFERENCES classes(id),
+  PRIMARY KEY (token_hash, class_id)
+);
 CREATE TABLE IF NOT EXISTS machines (
   id TEXT PRIMARY KEY,
   class_id TEXT NOT NULL REFERENCES classes(id),
@@ -40,6 +45,17 @@ func OpenDB(path string) (*sql.DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
+	}
+	for _, column := range []string{"password", "teacher_key", "seen_at", "ending"} {
+		var has bool
+		err := db.QueryRow("SELECT count(*) FROM pragma_table_info('classes') WHERE name = ?", column).Scan(&has)
+		if err == nil && !has {
+			_, err = db.Exec("ALTER TABLE classes ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''")
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return db, nil
 }

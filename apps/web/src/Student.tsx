@@ -11,7 +11,7 @@ export function Student() {
   const go = useNavigate();
   const stuck = useAction();
   const reset = useAction();
-  const leave = () => void go("/", { replace: true });
+  const leave = () => void go("/join", { replace: true, state: me && "left" });
   const connected = useLive<StudentMessage>("/me/live", (message) => setMe(message.me), leave);
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function Student() {
       (view) => { if (!gone) setMe((now) => now ?? view); },
       (e: unknown) => {
         if (!gone && e instanceof CallFailed && (e.code === "not-signed-in" || e.code === "not-found"))
-          void go("/", { replace: true });
+          void go("/join", { replace: true });
       });
     return () => { gone = true; };
   }, [go]);

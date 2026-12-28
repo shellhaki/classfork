@@ -2,14 +2,13 @@
 """Plays a teacher and a small class against a running Classfork API.
 
 pip install requests websockets
-CLASSFORK_URL=https://classfork-vm.boxd.sh TEACHER_PASSWORD=... python3 infra/check.py
+CLASSFORK_URL=https://classfork-vm.boxd.sh python3 infra/check.py
 
-It makes one class called "API check" with 9 students and leaves its machines
-running, because the API has no route that removes a class. Clear them after.
+It makes one class called "API check" with 9 students, and ends it.
 """
 from concurrent.futures import ThreadPoolExecutor
 import asyncio,json,os,sys,time,requests,websockets
-B=os.environ.get('CLASSFORK_URL','http://127.0.0.1:3000').rstrip('/'); W=B.replace('http','ws',1); PW=os.environ['TEACHER_PASSWORD']
+B=os.environ.get('CLASSFORK_URL','http://127.0.0.1:3000').rstrip('/'); W=B.replace('http','ws',1); PW='check-'+os.urandom(4).hex()
 failed=[]
 def ok(n,c,x=''):
     print('PASS' if c else 'FAIL',n,'' if c else x)
@@ -37,16 +36,15 @@ def wait(f,n=180):
         if f(): return True
         time.sleep(.2)
 async def main():
-    ok('login wrong',P(T,'POST','/teacher/login',{'password':'x'}).status_code==401); ok('classes signed out',P(T,'GET','/classes').status_code==401)
-    ok('login',P(T,'POST','/teacher/login',{'password':PW}).status_code==204)
-    r=P(T,'POST','/classes',{'name':'API check'}); c=r.json(); ok('create',r.status_code==201,r.text); cid=c['id']; cv=lambda:P(T,'GET','/classes/'+cid).json()
+    ok('wrong teacher key',P(T,'POST','/teacher/login',{'key':'x'}).status_code==401); ok('classes signed out',P(T,'GET','/classes').status_code==401)
+    r=P(T,'POST','/classes',{'name':'API check','password':PW}); c=r.json(); ok('create',r.status_code==201,r.text); cid=c['id']; cv=lambda:P(T,'GET','/classes/'+cid).json()
     live=await ws(f'/classes/{cid}/live',T); first=json.loads(await live.recv()); ok('live first message',first['type']=='class')
     ok('teacher live',wait(lambda:cv()['teacher']['state']=='live'))
     S=[]
     for i in range(8):
-        s=requests.Session(); r=P(s,'POST','/join',{'code':c['code'].lower(),'name':'Ada'}); S.append((s,r.json())); 
+        s=requests.Session(); r=P(s,'POST','/join',{'code':c['code'].lower(),'password':PW,'name':'Ada'}); S.append((s,r.json())); 
     ok('join',r.status_code==201 and r.json()['machine']['state']=='waiting',r.text); ok('same names split',len({x[1]['name'] for x in S})==8,[x[1] for x in S])
-    ok('bad code',P(requests.Session(),'POST','/join',{'code':'ZZZ','name':'x'}).status_code==404)
+    ok('bad code',P(requests.Session(),'POST','/join',{'code':'ZZZ','password':PW,'name':'x'}).status_code==404); ok('bad password',P(requests.Session(),'POST','/join',{'code':c['code'],'password':'no','name':'x'}).status_code==401)
     a,am=S[0][0],S[0][1]['machine']['id']; b,bm=S[1][0],S[1][1]['machine']['id']
     ok('terminal before fork 4004',await code(f'/machines/{am}/terminal',a)==4004); ok('reset before fork busy',P(a,'POST',f'/machines/{am}/reset').status_code==409)
     me=await ws('/me/live',a); await me.recv()
@@ -76,7 +74,7 @@ async def main():
     except websockets.ConnectionClosed as e: ok('old terminal 4009',e.rcvd and e.rcvd.code==4009,e)
     except asyncio.TimeoutError: ok('old terminal 4009',False,'open')
     ok('reset live',wait(lambda:cv()['students'][0]['state']=='live')); x,g=await typ(f'/machines/{am}/terminal',a,'fresh'); ok('types after reset',g)
-    l=requests.Session(); r=P(l,'POST','/join',{'code':c['code'],'name':'Late'}); ok('late joiner forks',wait(lambda:cv()['students'][-1]['state']=='live'),r.text)
+    l=requests.Session(); r=P(l,'POST','/join',{'code':c['code'],'password':PW,'name':'Late'}); ok('late joiner forks',wait(lambda:cv()['students'][-1]['state']=='live'),r.text)
     mem=None; t0=time.time()
     while time.time()-t0<8 and not mem:
         try: m=json.loads(await asyncio.wait_for(live.recv(),3)); mem=m if m['type']=='memory' else None
@@ -89,5 +87,8 @@ async def main():
         while b'late' not in got: got+=await asyncio.wait_for(y.recv(),3)
     except Exception as e: got+=repr(e).encode()
     ok('terminal survives 24 s idle',b'late' in got,got[-90:])
+    O=requests.Session(); k=P(T,'POST',f'/classes/{cid}/key').json()['key']; ok('teacher key works once',P(O,'POST','/teacher/login',{'key':k}).status_code==200 and P(O,'GET','/classes/'+cid).status_code==200 and P(requests.Session(),'POST','/teacher/login',{'key':k}).status_code==401)
+    ok('student cannot end it',P(a,'DELETE',f'/classes/{cid}').status_code==403); r=P(T,'DELETE',f'/classes/{cid}'); ok('end class',r.status_code==202,r.text)
+    ok('signed out at once',P(a,'GET','/me').status_code==401 and P(T,'GET','/classes').json()==[]); ok('code is gone',P(requests.Session(),'POST','/join',{'code':c['code'],'password':PW,'name':'x'}).status_code==404)
 asyncio.run(main())
 print('\nAll passed' if not failed else '\nFailed: '+', '.join(failed)); sys.exit(bool(failed))

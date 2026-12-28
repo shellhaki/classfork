@@ -28,11 +28,12 @@ func Terminal(db *sql.DB, hub *Hub) http.HandlerFunc {
 			ws.Close(notSignedIn, "")
 			return
 		}
-		if !MayUse(sessions, id) {
+		m, err := (&Service{db: db}).one(id)
+		if err != nil || !mayUse(sessions, m) {
 			ws.Close(notYours, "")
 			return
 		}
-		expiry := expireSocket(ws, sessions, func(s Session) bool { return s.mayUse(id) })
+		expiry := expireSocket(ws, sessions, func(s Session) bool { return s.mayUse(m) })
 		defer expiry.Stop()
 		hub.mu.Lock()
 		var ref machines.Ref

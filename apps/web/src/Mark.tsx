@@ -15,6 +15,6 @@ export function Mark({ className, filling }: { className?: string; filling?: boo
   );
 }
 
-export function Logo() {
-  return <img src="/classfork.svg" alt="Classfork" width="125" height="28" className="h-7 w-auto self-start" />;
+export function Logo({ mono }: { mono?: boolean }) {
+  return <img src={mono ? "/classfork-ink.svg" : "/classfork.svg"} alt="Classfork" width="125" height="28" className="h-7 w-auto" />;
 }

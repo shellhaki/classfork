@@ -2,12 +2,12 @@
 """A full class against a running Classfork API, with every terminal in use.
 
 pip install requests websockets
-CLASSFORK_URL=https://... TEACHER_PASSWORD=... python3 infra/class_test.py [students] [rounds]
+CLASSFORK_URL=https://... python3 infra/class_test.py [students] [rounds]
 
 Everyone joins, the teacher forks, all terminals are typed in at once, and each
 answer comes from the running shop, so a fork that lost its memory is caught.
 Then rounds of stuck, debug, remove copy and reset. Counts failures and prints
-them all. Leaves the class running, because the API cannot remove one.
+them all, and ends the class. KEEP=1 leaves it running.
 """
 import asyncio, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -60,9 +60,11 @@ def until(test, seconds=180):
 
 async def main():
     teacher = requests.Session()
-    if call(teacher, "POST", "/teacher/login", {"password": os.environ["TEACHER_PASSWORD"]}).status_code != 204:
-        sys.exit("cannot sign in")
-    made = call(teacher, "POST", "/classes", {"name": f"Class of {STUDENTS}"}).json()
+    password = os.urandom(6).hex()
+    answer = call(teacher, "POST", "/classes", {"name": f"Class of {STUDENTS}", "password": password})
+    if answer.status_code != 201:
+        sys.exit(f"cannot create a class: {answer.text}")
+    made = answer.json()
     view = lambda: call(teacher, "GET", "/classes/" + made["id"]).json()
     until(lambda: view()["teacher"]["state"] == "live")
     before = await visits(teacher, made["teacher"]["id"])
@@ -70,7 +72,7 @@ async def main():
 
     def join(i):
         s = requests.Session()
-        r = call(s, "POST", "/join", {"code": made["code"], "name": f"Student {i + 1}"})
+        r = call(s, "POST", "/join", {"code": made["code"], "password": password, "name": f"Student {i + 1}"})
         check(f"join {i + 1}", r.status_code == 201, r.text)
         return s, r.json()["machine"]["id"]
     with ThreadPoolExecutor(10) as pool:
@@ -109,6 +111,8 @@ async def main():
         await asyncio.sleep(0.5)
         steps += check(name + "back at the fork's counter", fresh and await visits(s, m) == before + 1)
     print(f"{ROUNDS} rounds of stuck, debug, remove copy and reset: {steps} of {ROUNDS * 5} checks passed")
+    if not os.environ.get("KEEP"):
+        check("end class", call(teacher, "DELETE", "/classes/" + made["id"]).status_code == 202)
     print("\nAll passed" if not failures else f"\n{len(failures)} failed")
     sys.exit(bool(failures))
 

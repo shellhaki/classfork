@@ -28,6 +28,7 @@ export function Dashboard() {
         <section aria-label="How students join" className="rounded-3xl bg-sun px-5 py-4 lg:col-start-2">
           <p className="text-sm font-medium">Join at <span className="break-all">{location.host}</span></p>
           <strong data-code className="block text-5xl leading-tight font-extrabold tracking-[.03em] select-all">{view.code}</strong>
+          <p className="text-sm font-medium">and the class password</p>
         </section>
         <div className="grid grid-cols-2 gap-2 lg:col-start-2">
           <Link to={view.teacher.id} className={`${TILE} bg-sand hover:bg-line`}>
@@ -77,9 +78,37 @@ export function Dashboard() {
               ))}
             </nav>
           )}
+          <Manage view={view} />
         </aside>
       </div>
     </div>
+  );
+}
+
+function Manage({ view }: { view: ClassView }) {
+  const [link, setLink] = useState("");
+  const { run, busy, error } = useAction();
+  const go = useNavigate();
+  const row = "flex min-h-11 w-full items-center text-left text-sm font-semibold hover:underline disabled:text-muted";
+  return (
+    <section aria-label="This class" className="rounded-3xl bg-sand px-5 py-3">
+      {link ? (
+        <label className="block py-2 text-sm font-medium">
+          Open this link on your other device. It works once and makes that device a teacher, so keep it from students.
+          <input readOnly value={link} autoFocus onFocus={(e) => e.target.select()} className="mt-2 block min-h-11 w-full rounded-xl bg-white px-3 font-mono text-sm" />
+        </label>
+      ) : (
+        <button type="button" className={row} disabled={busy} onClick={() => void run(async () => {
+          const { key } = await api<{ key: string }>("POST", `/classes/${view.id}/key`);
+          setLink(`${location.origin}/teach#${key}`);
+        })}>Teach from another device</button>
+      )}
+      <AskFirst className={row} disabled={busy} label="End class" title="End this class?" yes="End class"
+        lost="Every machine in it is deleted, with all work on it. This cannot be undone."
+        onYes={() => void run(async () => { await api("DELETE", `/classes/${view.id}`); await go("/teach", { replace: true }); })} />
+      {error && <Problem text={error} />}
+      <p className="pb-2 text-xs text-muted">Ends by itself after a day, or when nobody has it open for an hour.</p>
+    </section>
   );
 }
 
