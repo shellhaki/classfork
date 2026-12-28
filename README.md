@@ -1,5 +1,7 @@
 # Classfork
 
+**Live: https://classfork.boxd.sh**
+
 Classfork copies one live Linux machine to a whole class.
 
 The teacher sets up one machine: files, a database, a web server that is already running. They press **Fork class**. A few seconds later every student has their own copy in the browser, with the same programs still running from the same point. Students install nothing, and a phone is enough.
@@ -85,7 +87,14 @@ Tests: `go test -race ./...`
 
 ## Run it on a real server
 
-You need an x86-64 Linux server with KVM. [infra/README.md](infra/README.md) covers virtax and the lesson image, and [infra/DEPLOY.md](infra/DEPLOY.md) covers Classfork.
+On [boxd](https://boxd.sh), one command makes the machine, installs virtax, prepares the lesson and starts Classfork. It took 3 minutes for the live site.
+
+```bash
+./infra/setup.sh my-classfork --new   # uses boxd credits while it runs
+./infra/password.sh my-classfork      # choose the teacher password
+```
+
+For any other x86-64 Linux server with KVM, see [infra/README.md](infra/README.md) for virtax and the lesson image, and [infra/DEPLOY.md](infra/DEPLOY.md) for Classfork.
 
 ## What does not work yet
 

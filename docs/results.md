@@ -47,6 +47,11 @@ teacher's counter: 43
 10 rounds of stuck, debug, remove copy and reset: 50 of 50 checks passed
 ```
 
+The same test with 27 students and 5 rounds passed on the live machine,
+`classfork` (also 4 vCPU and 16 GB, built by `infra/setup.sh`): all live in
+3.6 s, one fork 511 ms in the middle and 661 ms at the slowest, 25 of 25
+checks. The isolation test passed there too.
+
 A run with 24 students earlier that day also passed. Afterwards 25 machines,
 25 networks and 1 point existed: nothing was left over from the 10 rounds.
 
