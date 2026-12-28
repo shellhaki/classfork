@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import type { MachineState } from "@classfork/shared";
+import { Blocks } from "./Blocks";
 import { Mark } from "./Mark";
 import { CallFailed } from "./api";
 
@@ -28,11 +29,11 @@ export function useAction() {
 
 export function Button({ solid, className = "", ...rest }: ComponentProps<"button"> & { solid?: boolean }) {
   const look = solid
-    ? "bg-ink text-white hover:bg-[#24395f]"
-    : "bg-sheet text-ink inset-ring inset-ring-[#b9c1cf] hover:bg-paper";
+    ? "bg-ink text-white hover:bg-[#3a312b]"
+    : "bg-white/75 text-ink hover:bg-white";
   return (
     <button type="button" {...rest}
-      className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium whitespace-nowrap disabled:cursor-default disabled:bg-[#e6e9ef] disabled:text-muted disabled:inset-ring-0 ${look} ${className}`} />
+      className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold whitespace-nowrap disabled:cursor-default disabled:bg-line disabled:text-muted ${look} ${className}`} />
   );
 }
 
@@ -40,7 +41,7 @@ export function Field({ label, className = "", ...rest }: ComponentProps<"input"
   return (
     <label className="block text-sm font-medium">
       {label}
-      <input {...rest} className={`mt-2 block min-h-12 w-full rounded-lg border border-[#8a94a8] bg-sheet px-3.5 text-base font-normal hover:border-ink ${className}`} />
+      <input {...rest} className={`mt-2 block min-h-12 w-full rounded-xl border-2 border-[#8b8179] bg-white px-4 text-base font-medium hover:border-ink ${className}`} />
     </label>
   );
 }
@@ -50,10 +51,10 @@ export function Problem({ text }: { text: string }) {
 }
 
 const LAMP: Record<MachineState, string> = {
-  waiting: "bg-[#9aa3b4]", live: "bg-live", forking: "bg-ink animate-pulse motion-reduce:animate-none",
-  resetting: "bg-ink animate-pulse motion-reduce:animate-none", error: "bg-alarm",
+  waiting: "bg-[#8b8179]", live: "bg-[#0c8a5f]", forking: "bg-orange animate-pulse motion-reduce:animate-none",
+  resetting: "bg-orange animate-pulse motion-reduce:animate-none", error: "bg-alarm",
 };
-const WORD: Record<MachineState, string> = {
+export const WORD: Record<MachineState, string> = {
   waiting: "Waiting", forking: "Forking", live: "Live", resetting: "Resetting", error: "Error",
 };
 
@@ -67,11 +68,13 @@ export function State({ state, removing }: { state: MachineState; removing?: boo
   );
 }
 
-export function Notice({ text, children, working }: { text: string; children?: ReactNode; working?: boolean }) {
+export function Notice({ text, children, working, id }: { text: string; children?: ReactNode; working?: boolean; id?: string }) {
   return (
     <div className="flex h-full min-h-64 flex-col items-center justify-center gap-6 p-6 text-center">
-      <Mark className="size-14 text-ink" filling={working} />
-      <p role="status" className="max-w-md font-serif text-2xl text-balance">{text}</p>
+      {id === undefined
+        ? <Mark className="size-14 text-ink" filling={working} />
+        : <Blocks id={id} filling={working} className="w-full max-w-sm text-(--deep)" />}
+      <p role="status" className="max-w-md text-3xl font-bold tracking-tight text-balance">{text}</p>
       {children}
     </div>
   );
@@ -90,9 +93,9 @@ export function AskFirst({ label, title, lost, yes, onYes, disabled, solid }: {
       <Button solid={solid} disabled={disabled} onClick={() => setOpen(true)}>{label}</Button>
       {open && (
         <dialog ref={box} onClose={() => setOpen(false)} aria-labelledby="ask-title" aria-describedby="ask-lost"
-          className="w-[min(27rem,calc(100vw-2rem))] rounded-2xl bg-sheet p-6 text-ink shadow-2xl backdrop:bg-ink/40">
-          <h2 id="ask-title" className="font-serif text-xl font-semibold">{title}</h2>
-          <p id="ask-lost" className="mt-2 text-muted">{lost}</p>
+          className="w-[min(27rem,calc(100vw-2rem))] rounded-3xl bg-sand p-7 text-ink backdrop:bg-ink/60">
+          <h2 id="ask-title" className="text-3xl leading-tight font-bold tracking-tight">{title}</h2>
+          <p id="ask-lost" className="mt-3 text-muted">{lost}</p>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button autoFocus onClick={() => box.current?.close()}>Cancel</Button>
             <Button solid onClick={() => { box.current?.close(); onYes(); }}>{yes}</Button>

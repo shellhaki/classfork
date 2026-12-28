@@ -1,14 +1,16 @@
 # How the web app looks
 
-A class register: one ruled sheet of names. Calm, light and adult.
+A room full of colour: every student's machine has its own, and black means "look here".
 
-- Tokens are in `src/index.css`. Use them, not raw colours.
-- Ink blue is for text and the one main action. Highlighter yellow means a student needs help, a held Ctrl key, or the terminal's cursor. Nothing else is yellow.
-- Hairlines separate things. No cards, shadows, gradients or glow.
-- Source Serif for titles and the two memory numbers, Geist for the rest, the system mono font for codes and terminals. Both fonts are served by us and are under the SIL Open Font License.
-- A state always has its word beside its dot.
-- Only the terminal is dark.
+- Tokens are in `src/index.css`, the six machine colours in `src/Blocks.tsx`. Use them, not other colours.
+- A machine's colour is worked out from its id. The tile on the dashboard, the student's own screen and the teacher's copy of it all share it.
+- Tiles are plain colour with a name and a state. No patterns, icons or pictures on them: with 30 tiles that is noise.
+- A stuck student's tile turns black with yellow text and moves to the front. A waiting machine is sand. An error has a red ring and says what is wrong.
+- Yellow holds the join code, the teacher's own machine and a held Ctrl key.
+- The blocks are for screens with nothing else on them: the way in, and waiting for a machine.
+- Onest for everything except terminals, which use the system's mono font. We serve Onest ourselves (SIL Open Font License).
+- Rounded shapes and flat colour. No shadows, gradients or thin outlines.
 - 30 students fit a 1366 by 768 screen without scrolling.
 - Logo rules are in `.hstack/ui/logo/USAGE.md`.
 
-References, seen 28 December 2026: zed.dev for paper, serif and fine rules, Laserfocus and Compound on saasinterface.com for quiet tables. An earlier dark green version was dropped: it looked like server monitoring.
+Dropped on 28 December 2026 after review: a dark green version, a white register with a serif font, and patterns on the tiles.
