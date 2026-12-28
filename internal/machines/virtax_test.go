@@ -40,6 +40,7 @@ func TestInternetOnShape(t *testing.T) {
 		{Action: virtax.Deny, To: "172.16.0.0/12"},
 		{Action: virtax.Deny, To: "192.168.0.0/16"},
 		{Action: virtax.Deny, To: "169.254.0.0/16"},
+		{Action: virtax.Deny, To: "100.64.0.0/10"},
 		{Action: virtax.Deny, To: "0.0.0.0/0", Protocol: "tcp", Ports: []uint16{25, 465, 587}},
 		{Action: virtax.Allow, To: "0.0.0.0/0"},
 	}
