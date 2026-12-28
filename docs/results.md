@@ -58,6 +58,13 @@ A run with 24 students earlier that day also passed. Afterwards 25 machines,
 The picture in the README is a third class, of 28, on the same server. It
 showed 30.0 GiB promised and 2.1 GiB used while the machines were idle.
 
+### Sleep
+
+`boxd machine hibernate` on the staging server with a teacher and 3 students
+live, 60 seconds of sleep, then a page request: HTTP 200 after 1.3 s. All four
+in-memory counters carried on (44, 45, 45, 45 before; 45, 46, 46, 46 after).
+One run. A sleep of hours was not tried.
+
 ### Isolation
 
 `sudo bash infra/isolation-test.sh`, from inside two students' machines: all
@@ -78,7 +85,7 @@ refresh.
 ### Not tested
 
 A real phone, a class of real people, 30 or more students through the web app,
-and `classfork-vm` with this version.
+and `classfork-vm` with this version. The staging server was removed afterwards.
 
 ---
 

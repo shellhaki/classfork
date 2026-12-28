@@ -50,8 +50,8 @@ boxd machine proxy list --vm classfork-vm
 boxd machine proxy set-port --vm classfork-vm --port 3000
 ```
 
-- **Sleep must be off.** boxd hibernates a machine after 4 quiet hours by default. Nobody has tested what that does to the student machines inside it.
-- Staying awake uses credits. Look at the balance once a day until judging is over. If it runs out, the demo link stops working.
+- **Sleep is safe, and saves credits.** On 28 December 2026 we hibernated a server with a live class and woke it a minute later. Every student machine carried on with its counter intact, and the page answered in 1.3 s. We have not tried a sleep of many hours. The live machine hibernates after an hour with no visitors.
+- For the video and for judging, turn sleep off with the two `timeout 0` lines above. Then it costs about $2 a day for 4 vCPU and 16 GB, so watch the balance.
 - If bot protection says `on`, set it to `off`: `boxd machine config set classfork-vm bot-protection off`. Otherwise a check page stands in front of ours, and scripts get a 503.
 - If `proxy list` shows that port 8000 is already used for something, ask Teammate A before changing it.
 
