@@ -60,7 +60,10 @@ func reject(w http.ResponseWriter, e error) {
 	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": f.code, "message": f.msg}})
 }
 
-func (a *server) allow(r *http.Request) bool {
+// tooMany counts one failed login or join, and says whether this address has
+// failed too often. Only failures count: a whole class shares one address, and
+// behind a proxy every visitor may.
+func (a *server) tooMany(r *http.Request) bool {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	key := host + r.Pattern
 	a.mu.Lock()
@@ -77,10 +80,15 @@ func (a *server) allow(r *http.Request) bool {
 		}
 	}
 	if len(a.tries[key]) >= 10 {
-		return false
+		return true
 	}
 	a.tries[key] = append(a.tries[key], now)
-	return true
+	return false
+}
+
+func slowDown(w http.ResponseWriter) error {
+	w.Header().Set("Retry-After", "60")
+	return failure{400, "bad-request", "Try again in one minute."}
 }
 
 func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, password string, secure bool, maxStudents int) (http.Handler, *Service, error) {
@@ -161,16 +169,15 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 	}
 	id := r.PathValue("id")
 	public := r.Pattern == "POST /api/teacher/login" || r.Pattern == "POST /api/join"
-	if public && !a.allow(r) {
-		w.Header().Set("Retry-After", "60")
-		return 0, nil, failure{400, "bad-request", "Try again in one minute."}
-	}
 	raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
 	if e != nil || len(raw) > 0 && (!utf8.Valid(raw) || json.Unmarshal(raw, &b) != nil) {
 		return 0, nil, bad
 	}
 	if r.Pattern == "POST /api/teacher/login" {
 		if !RightPassword(b.Password, a.password) {
+			if a.tooMany(r) {
+				return 0, nil, slowDown(w)
+			}
 			return 0, nil, unauthorized
 		}
 		return 204, nil, StartSession(a.db, w, "teacher", "", a.secure)
@@ -215,6 +222,9 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 			return 0, nil, bad
 		}
 		v, e := a.join(w, strings.ToUpper(strings.TrimSpace(b.Code)), b.Name)
+		if errors.Is(e, sql.ErrNoRows) && a.tooMany(r) {
+			return 0, nil, slowDown(w)
+		}
 		return 201, v, e
 	case "GET /api/me":
 		if student == "" {
