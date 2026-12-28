@@ -14,14 +14,12 @@ boxd gives us the HTTPS address and passes WebSockets through, so there is no ng
 
 ```bash
 ./infra/setup.sh classfork --new      # makes the boxd machine too, which costs credits
-./infra/password.sh classfork         # sets the teacher password, asks for it
 ```
 
-On `classfork-vm`, virtax and the lesson are already there. Copy the folder virtax was installed from (`~/virtax-classfork`, private) to your computer first. The script reads the key from it, and does not reinstall virtax or remake the lesson:
+On `classfork-vm`, virtax and the lesson are already there. Copy the folder virtax was installed from (private) to your computer first, as `~/virtax-classfork-vm`. Do not call it `~/virtax-classfork`: that folder holds the keys of the live machine. The script reads the key from it, and does not reinstall virtax or remake the lesson:
 
 ```bash
-STATE=~/virtax-classfork ./infra/setup.sh classfork-vm
-./infra/password.sh classfork-vm
+STATE=~/virtax-classfork-vm ./infra/setup.sh classfork-vm
 ```
 
 It has not been run on `classfork-vm` yet. After that, `VM=NAME ./infra/deploy.sh` puts a new version live.
@@ -67,7 +65,6 @@ Then, on the machine:
 
 ```bash
 ip -br -4 addr                  # the server's own address, 10.50.233.207 on 27 December
-openssl rand -hex 16            # use this as the teacher password, and send it to the team privately
 sudo useradd --system --home /opt/classfork --shell /usr/sbin/nologin classfork
 sudo mkdir -p /etc/classfork
 sudo touch /etc/classfork/api.env
@@ -81,10 +78,12 @@ The file holds these lines, with no quotes and no spaces around `=`:
 MACHINES=virtax
 VIRTAX_API=10.50.233.207
 VIRTAX_API_KEY=the key from .virtax-state/api-key
-TEACHER_PASSWORD=the password made above
 SECURE_COOKIES=1
 MAX_STUDENTS=40
+MAX_CLASSES=8
 ```
+
+`MAX_STUDENTS` is for the whole server. virtax promises at most twice the server's memory, and a machine takes 1 GiB: use twice the memory in GiB, less 4 for the lesson, the first teacher and copies. On 16 GB that is 27.
 
 `VIRTAX_API` is only the address: no `http://` and no port.
 
@@ -104,17 +103,16 @@ Open https://classfork-vm.boxd.sh on a laptop and on a phone using mobile data. 
 
 ```bash
 pip install requests websockets
-read -rs TEACHER_PASSWORD && export TEACHER_PASSWORD
 CLASSFORK_URL=https://classfork-vm.boxd.sh python3 infra/check.py
 ```
 
-It plays a teacher and 9 students, and must end with `All passed`. It leaves about 10 machines running, so do step 6 after it.
+It plays a teacher and 9 students, and must end with `All passed`. It ends its class after.
 
 ## 6. Clear old classes
 
-There is no "delete class" button. Every test class keeps its machines, and each one takes 1 GiB of what virtax may promise. About 60 fit in all, so two old classes of 30 fill the server and the next fork fails with `no-room`.
+A teacher ends a class with **End class** on the dashboard. Otherwise it ends by itself when nobody has it open for an hour, or after a day.
 
-Use `infra/clean-classes.sh`. Without `--yes` it only shows what it would remove. **It ends every Classfork class, so never run it during a lesson.**
+If machines are left behind anyway, use `infra/clean-classes.sh`. Without `--yes` it only shows what it would remove. **It ends every Classfork class, so never run it during a lesson.**
 
 ## When something is wrong
 
@@ -125,8 +123,8 @@ First look at the log: `boxd machine exec classfork-vm -- sudo journalctl -u cla
 | The page does not open | `boxd machine list`: is it running? `boxd machine proxy list --vm classfork-vm`: is it port 3000? |
 | "virtax connection failed" in the log | `VIRTAX_API` must be a bare address, and the key must not be empty |
 | Pages work, but creating a class ends in an error | The API cannot reach virtax. Compare `VIRTAX_API` with `ip -br -4 addr`, and ask Teammate A to run `vx node list` |
-| Sign-in works, but terminals never connect | The proxy may be changing the `Host` header. Do not turn the Origin check off. Allow exactly `classfork-vm.boxd.sh` in `websocket.Accept` |
-| Signed out straight after signing in | Use the `https://` address. `SECURE_COOKIES=1` needs it |
+| Creating a class works, but terminals never connect | The proxy may be changing the `Host` header. Do not turn the Origin check off. Allow exactly `classfork-vm.boxd.sh` in `websocket.Accept` |
+| Sent back to the first page straight after creating a class | Use the `https://` address. `SECURE_COOKIES=1` needs it |
 | Forks fail with `no-room` | Step 6 |
 | Students have no internet | Teammate A's `classfork-virtax-forward.service` must be running |
 

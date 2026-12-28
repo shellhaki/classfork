@@ -32,7 +32,7 @@ This is our entry for the virtax hackathon. **Deadline: 2 January 2027, 23:59 La
 ```bash
 go test -race ./...                            # at the root, and again in sdk/go
 go vet ./...
-MACHINES=fake TEACHER_PASSWORD=dev go run ./cmd/api
+MACHINES=fake go run ./cmd/api
 npm --prefix apps/web run dev                  # web on 5173, API on 3000
 go run ./cmd/bench -n 30                       # real server only: forks, measures, cleans up
 ```
@@ -156,12 +156,14 @@ JSON in and out. Sign-in is an HttpOnly cookie (`cf_teacher` or `cf_student`), s
 
 | Call | Who | Body | Answer |
 |---|---|---|---|
-| `POST /api/teacher/login` | anyone | `{ password }` | 204 and cookie |
-| `GET /api/classes` | teacher | | `{ id, name, code }[]` |
-| `POST /api/classes` | teacher | `{ name }` | 201 `ClassView` |
+| `POST /api/teacher/login` | anyone | `{ key }` | `{ id, name, code }` and cookie |
+| `GET /api/classes` | anyone signed in | | `{ id, name, code }[]`, only this browser's own |
+| `POST /api/classes` | anyone | `{ name, password }` | 201 `ClassView` and cookie |
 | `GET /api/classes/:id` | teacher | | `ClassView` |
+| `DELETE /api/classes/:id` | teacher | | 202, removes every machine in it |
+| `POST /api/classes/:id/key` | teacher | | 201 `{ key }`, signs in one more browser, once |
 | `POST /api/classes/:id/fork` | teacher | `{ replace: true }` | 202 |
-| `POST /api/join` | anyone | `{ code, name }` | 201 `StudentView` and cookie |
+| `POST /api/join` | anyone | `{ code, password, name }` | 201 `StudentView` and cookie |
 | `GET /api/me` | student | | `StudentView` |
 | `POST /api/machines/:id/stuck` | owner | `{ stuck: boolean }` | 204 |
 | `POST /api/machines/:id/reset` | owner, teacher | | 202 |
@@ -180,8 +182,12 @@ JSON in and out. Sign-in is an HttpOnly cookie (`cf_teacher` or `cf_student`), s
 | `busy` | 409 |
 | `no-room`, `machine-failed` | 503 |
 
+"Teacher" always means a teacher of that class. The browser that creates a class is one, and so is a browser that used a key.
+
 ## How it behaves
 
+- **The class password is for joining, and students know it.** It never gives teacher rights.
+- **A class ends** when the teacher ends it, when nobody has it open for an hour, or after 24 hours. Its sign-ins stop at once and its machines are removed in the background.
 - **202 means started.** Slow work runs in the background and is reported on the live sockets.
 - **Live messages carry the whole state.** Replace, never merge.
 - **Our machine `id` is stable.** A reset or a new class fork swaps the virtax machine behind it. virtax IDs never reach the browser.
@@ -210,7 +216,7 @@ JSON in and out. Sign-in is an HttpOnly cookie (`cf_teacher` or `cf_student`), s
 
 ## Safety rules
 
-- Never commit, log or print `VIRTAX_API_KEY`, `.virtax-state/`, `TEACHER_PASSWORD`, cookies or terminal contents. `.gitignore` covers `.env*`, `.virtax-state/` and `*.db*`.
+- Never commit, log or print `VIRTAX_API_KEY`, `.virtax-state/`, class passwords, teacher keys, cookies or terminal contents. `.gitignore` covers `.env*`, `.virtax-state/` and `*.db*`.
 - Every route and socket that names a machine checks that this session may use it first. Sockets also check that `Origin` matches `Host`.
 - Treat student names and terminal output as hostile. No `dangerouslySetInnerHTML`, SQL only with `?` parameters, and commands to machines as arrays, never as built strings.
 - **On the real server, ask a person before** you remove a machine, point, disk or network you did not make in this task, change the firewall, rerun the installer or restart anything. Never remove the point `lesson-ready`.

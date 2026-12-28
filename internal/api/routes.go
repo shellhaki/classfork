@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,10 @@ import (
 
 type server struct {
 	*Service
-	password    string
 	secure      bool
 	maxStudents int
+	maxClasses  int
+	passwords   sync.Mutex // one check at a time, so that guessing cannot use up the processors
 	mu          sync.Mutex
 	tries       map[string][]time.Time
 }
@@ -60,12 +62,23 @@ func reject(w http.ResponseWriter, e error) {
 	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": f.code, "message": f.msg}})
 }
 
-// tooMany counts one failed login or join, and says whether this address has
-// failed too often. Only failures count: a whole class shares one address, and
-// behind a proxy every visitor may.
+// tooMany counts one failure, or one new class, and says whether this address
+// has had too many. Joining well does not count: a whole class shares one
+// address, and behind a proxy every visitor may.
 func (a *server) tooMany(r *http.Request) bool {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	key := host + r.Pattern
+	if a.recent(key) >= 10 {
+		return true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.tries[key] = append(a.tries[key], time.Now())
+	return false
+}
+
+// recent says how often this key was counted in the last minute.
+func (a *server) recent(key string) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
@@ -79,11 +92,24 @@ func (a *server) tooMany(r *http.Request) bool {
 			a.tries[k] = times
 		}
 	}
-	if len(a.tries[key]) >= 10 {
-		return true
+	return len(a.tries[key])
+}
+
+// rightPassword also limits wrong passwords per class, whoever sends them.
+func (a *server) rightPassword(w http.ResponseWriter, class, given, stored string) error {
+	a.passwords.Lock()
+	defer a.passwords.Unlock()
+	key := "class " + class
+	if a.recent(key) >= 20 {
+		return slowDown(w)
 	}
-	a.tries[key] = append(a.tries[key], now)
-	return false
+	if !RightPassword(given, stored) {
+		a.mu.Lock()
+		a.tries[key] = append(a.tries[key], time.Now())
+		a.mu.Unlock()
+		return failure{401, "not-signed-in", "Wrong password for this class. Ask your teacher."}
+	}
+	return nil
 }
 
 func slowDown(w http.ResponseWriter) error {
@@ -91,13 +117,13 @@ func slowDown(w http.ResponseWriter) error {
 	return failure{400, "bad-request", "Try again in one minute."}
 }
 
-func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, password string, secure bool, maxStudents int) (http.Handler, *Service, error) {
+func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, secure bool, maxStudents, maxClasses int) (http.Handler, *Service, error) {
 	live := newLive()
 	s := NewService(ctx, db, m, hub, live.changed)
 	if err := s.Recover(); err != nil {
 		return nil, nil, err
 	}
-	a := &server{Service: s, password: password, secure: secure, maxStudents: maxStudents, tries: map[string][]time.Time{}}
+	a := &server{Service: s, secure: secure, maxStudents: maxStudents, maxClasses: maxClasses, tries: map[string][]time.Time{}}
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
 		"POST /api/teacher/login",
@@ -106,6 +132,8 @@ func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, passwor
 		"GET /api/classes",
 		"POST /api/classes",
 		"GET /api/classes/{id}",
+		"DELETE /api/classes/{id}",
+		"POST /api/classes/{id}/key",
 		"POST /api/classes/{id}/fork",
 		"POST /api/machines/{id}/stuck",
 		"POST /api/machines/{id}/reset",
@@ -130,6 +158,7 @@ func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, passwor
 	mux.HandleFunc("GET /api/classes/{id}/live", live.socket(s, true))
 	mux.HandleFunc("GET /api/me/live", live.socket(s, false))
 	go live.memory(s)
+	go live.tidy(s)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { reject(w, missing) })
 	dist := http.Dir("apps/web/dist")
 	files := http.FileServer(dist)
@@ -150,65 +179,89 @@ func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, passwor
 	return guard.Handler(mux), s, nil
 }
 
-func identity(ss []Session) (teacher bool, student string) {
-	for _, v := range ss {
-		if v.Role == "teacher" {
-			teacher = true
-		} else {
-			student = v.MachineID
+func studentOf(ss []Session) string {
+	for _, s := range ss {
+		if s.Role == "student" {
+			return s.MachineID
 		}
 	}
-	return
+	return ""
+}
+
+func runs(ss []Session, classID string) bool {
+	return slices.ContainsFunc(ss, func(s Session) bool { return s.runs(classID) })
 }
 
 func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error) {
 	var b struct {
-		Name, Password, Code string
-		Replace              bool
-		Stuck                *bool
+		Name, Password, Code, Key string
+		Replace                   bool
+		Stuck                     *bool
 	}
 	id := r.PathValue("id")
-	public := r.Pattern == "POST /api/teacher/login" || r.Pattern == "POST /api/join"
 	raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
 	if e != nil || len(raw) > 0 && (!utf8.Valid(raw) || json.Unmarshal(raw, &b) != nil) {
 		return 0, nil, bad
 	}
-	if r.Pattern == "POST /api/teacher/login" {
-		if !RightPassword(b.Password, a.password) {
-			if a.tooMany(r) {
+	switch r.Pattern {
+	case "POST /api/teacher/login":
+		v, e := a.useKey(w, r, b.Key)
+		if errors.Is(e, unauthorized) && a.tooMany(r) {
+			return 0, nil, slowDown(w)
+		}
+		return 200, v, e
+	case "POST /api/classes", "POST /api/join":
+		b.Name = strings.TrimSpace(b.Name)
+		if b.Name == "" || utf8.RuneCountInString(b.Name) > 40 || strings.IndexFunc(b.Name, unicode.IsControl) >= 0 {
+			return 0, nil, bad
+		}
+		if r.Pattern == "POST /api/join" {
+			if strings.TrimSpace(b.Code) == "" {
+				return 0, nil, bad
+			}
+			v, e := a.join(w, strings.ToUpper(strings.TrimSpace(b.Code)), b.Password, b.Name)
+			if errors.Is(e, sql.ErrNoRows) && a.tooMany(r) {
 				return 0, nil, slowDown(w)
 			}
-			return 0, nil, unauthorized
+			return 201, v, e
 		}
-		return 204, nil, StartSession(a.db, w, "teacher", "", a.secure)
+		if n := utf8.RuneCountInString(b.Password); n < 4 || n > 100 {
+			return 0, nil, failure{400, "bad-request", "Use a password of at least 4 characters."}
+		}
+		if a.tooMany(r) {
+			return 0, nil, slowDown(w)
+		}
+		v, e := a.create(w, r, b.Name, b.Password)
+		return 201, v, e
 	}
 	ss, e := Sessions(a.db, r)
 	if e != nil {
 		return 0, nil, e
 	}
-	teacher, student := identity(ss)
-	if !public && len(ss) == 0 {
+	if len(ss) == 0 {
 		return 0, nil, unauthorized
 	}
-	if strings.Contains(r.Pattern, "/classes") && !teacher {
+	student := studentOf(ss)
+	if strings.Contains(r.Pattern, "/classes/{id}") && !runs(ss, id) {
 		return 0, nil, forbidden
-	}
-	if r.Pattern == "POST /api/classes" || r.Pattern == "POST /api/join" {
-		b.Name = strings.TrimSpace(b.Name)
-		if b.Name == "" || utf8.RuneCountInString(b.Name) > 40 || strings.IndexFunc(b.Name, unicode.IsControl) >= 0 {
-			return 0, nil, bad
-		}
 	}
 	switch r.Pattern {
 	case "GET /api/classes":
-		v, e := list(a.db)
+		var mine []string
+		for _, s := range ss {
+			mine = append(mine, s.Classes...)
+		}
+		v, e := list(a.db, mine)
 		return 200, v, e
 	case "GET /api/classes/{id}":
 		v, e := a.class(id)
 		return 200, v, e
-	case "POST /api/classes":
-		v, e := a.create(b.Name)
-		return 201, v, e
+	case "DELETE /api/classes/{id}":
+		return 202, nil, a.EndClass(id)
+	case "POST /api/classes/{id}/key":
+		key := rand.Text()
+		_, e := a.db.Exec("UPDATE classes SET teacher_key=? WHERE id=?", hash(key), id)
+		return 201, map[string]string{"key": key}, e
 	case "POST /api/classes/{id}/fork":
 		if !b.Replace {
 			return 0, nil, bad
@@ -217,15 +270,6 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 			return 0, nil, e
 		}
 		return 202, nil, a.ForkClass(id)
-	case "POST /api/join":
-		if strings.TrimSpace(b.Code) == "" {
-			return 0, nil, bad
-		}
-		v, e := a.join(w, strings.ToUpper(strings.TrimSpace(b.Code)), b.Name)
-		if errors.Is(e, sql.ErrNoRows) && a.tooMany(r) {
-			return 0, nil, slowDown(w)
-		}
-		return 201, v, e
 	case "GET /api/me":
 		if student == "" {
 			return 0, nil, unauthorized
@@ -233,13 +277,14 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 		v, _, e := a.student(student)
 		return 200, v, e
 	}
-	if !MayUse(ss, id) {
-		return 0, nil, forbidden
-	}
 	m, e := a.one(id)
 	if e != nil {
 		return 0, nil, e
 	}
+	if !mayUse(ss, m) {
+		return 0, nil, forbidden
+	}
+	teacher := runs(ss, m.classID)
 	switch r.Pattern {
 	case "POST /api/machines/{id}/stuck":
 		if student != id {
@@ -281,20 +326,70 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 	return 0, nil, missing
 }
 
-func (a *server) create(name string) (ClassView, error) {
+// hasRoom counts every machine on the server except copies. One of them is the
+// teacher's, so a class alone on the server can have maxStudents.
+func (a *server) hasRoom(tx *sql.Tx) (bool, error) {
+	var n int
+	e := tx.QueryRow("SELECT count(*) FROM machines WHERE kind<>'debug'").Scan(&n)
+	return n <= a.maxStudents, e
+}
+
+// useKey makes this browser a teacher of the class that made the key. A key
+// works once.
+func (a *server) useKey(w http.ResponseWriter, r *http.Request, key string) (Summary, error) {
+	var v Summary
+	tx, e := a.db.Begin()
+	if e != nil {
+		return v, e
+	}
+	defer tx.Rollback()
+	e = tx.QueryRow("UPDATE classes SET teacher_key='' WHERE teacher_key=? AND teacher_key<>'' AND ending='' RETURNING id,name,code", hash(key)).
+		Scan(&v.ID, &v.Name, &v.Code)
+	if errors.Is(e, sql.ErrNoRows) {
+		return v, unauthorized
+	}
+	if e == nil {
+		e = Teach(tx, w, r, v.ID, a.secure)
+	}
+	if e == nil {
+		e = tx.Commit()
+	}
+	if e != nil {
+		w.Header().Del("Set-Cookie")
+	}
+	return v, e
+}
+
+func (a *server) create(w http.ResponseWriter, r *http.Request, name, password string) (ClassView, error) {
 	id, tid := rand.Text(), rand.Text()
+	a.passwords.Lock()
+	stored := HashPassword(password)
+	a.passwords.Unlock()
 	tx, e := a.db.Begin()
 	if e != nil {
 		return ClassView{}, e
 	}
 	defer tx.Rollback()
-	if _, e = tx.Exec("INSERT INTO classes(id,name,code,created_at) VALUES(?,?,?,?)", id, name, ClassCode(), now()); e != nil {
+	var classes int
+	if e = tx.QueryRow("SELECT count(*) FROM classes").Scan(&classes); e != nil {
+		return ClassView{}, e
+	}
+	if room, e := a.hasRoom(tx); e != nil {
+		return ClassView{}, e
+	} else if !room || classes >= a.maxClasses {
+		return ClassView{}, failure{503, "no-room", "The server is full. Try again when another class has ended."}
+	}
+	if _, e = tx.Exec("INSERT INTO classes(id,name,code,password,created_at) VALUES(?,?,?,?,?)", id, name, ClassCode(), stored, now()); e != nil {
 		return ClassView{}, e
 	}
 	if _, e = tx.Exec("INSERT INTO machines(id,class_id,kind,owner,state) VALUES(?,?,'teacher','Teacher','forking')", tid, id); e != nil {
 		return ClassView{}, e
 	}
+	if e = Teach(tx, w, r, id, a.secure); e != nil {
+		return ClassView{}, e
+	}
 	if e = tx.Commit(); e != nil {
+		w.Header().Del("Set-Cookie")
 		return ClassView{}, e
 	}
 	if e = a.StartTeacher(tid); e != nil {
@@ -303,16 +398,23 @@ func (a *server) create(name string) (ClassView, error) {
 	return a.class(id)
 }
 
-func (a *server) join(w http.ResponseWriter, code, name string) (StudentView, error) {
+func (a *server) join(w http.ResponseWriter, code, password, name string) (StudentView, error) {
 	var v StudentView
+	var class, stored string
+	const open = "SELECT id,password FROM classes WHERE code=? AND ending=''"
+	if e := a.db.QueryRow(open, code).Scan(&class, &stored); e != nil {
+		return v, e
+	}
+	if e := a.rightPassword(w, class, password, stored); e != nil {
+		return v, e
+	}
 	tx, e := a.db.Begin()
 	if e != nil {
 		return v, e
 	}
 	defer tx.Rollback()
-	var class string
-	if e = tx.QueryRow("SELECT id FROM classes WHERE code=?", code).Scan(&class); e != nil {
-		return v, e
+	if e = tx.QueryRow(open, code).Scan(&class, &stored); e != nil {
+		return v, e // it ended a moment ago
 	}
 	rows, e := tx.Query("SELECT owner FROM machines WHERE class_id=? AND kind='student'", class)
 	if e != nil {
@@ -330,8 +432,10 @@ func (a *server) join(w http.ResponseWriter, code, name string) (StudentView, er
 	if e = rows.Err(); e != nil {
 		return v, e
 	}
-	if len(used) >= a.maxStudents {
-		return v, failure{503, "no-room", "The class is full."}
+	if room, e := a.hasRoom(tx); e != nil {
+		return v, e
+	} else if !room {
+		return v, failure{503, "no-room", "The server is full. Tell your teacher."}
 	}
 	owner := name
 	for i := 2; used[owner]; i++ {

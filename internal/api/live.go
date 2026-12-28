@@ -48,6 +48,30 @@ func (l *liveHub) teachers() []*watcher {
 	return targets
 }
 
+// open names the classes that somebody has on their screen now.
+func (l *liveHub) open() map[string]bool {
+	l.Lock()
+	defer l.Unlock()
+	classes := map[string]bool{}
+	for w := range l.watchers {
+		classes[w.class] = true
+	}
+	return classes
+}
+
+func (l *liveHub) tidy(s *Service) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-tick.C:
+			s.EndOld(l.open(), time.Now())
+		}
+	}
+}
+
 func (l *liveHub) memory(s *Service) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
@@ -93,14 +117,14 @@ func (l *liveHub) socket(s *Service, teacher bool) http.HandlerFunc {
 			ws.Close(notSignedIn, "")
 			return
 		}
-		isTeacher, student := identity(ss)
-		if teacher && !isTeacher || !teacher && student == "" {
+		id := r.PathValue("id")
+		student := studentOf(ss)
+		if teacher && !runs(ss, id) || !teacher && student == "" {
 			ws.Close(notYours, "")
 			return
 		}
-		expiry := expireSocket(ws, ss, func(s Session) bool { return teacher == (s.Role == "teacher") })
+		expiry := expireSocket(ws, ss, func(s Session) bool { return teacher && s.runs(id) || !teacher && s.Role == "student" })
 		defer expiry.Stop()
-		id := r.PathValue("id")
 		if !teacher {
 			_, id, e = s.student(student)
 		} else {

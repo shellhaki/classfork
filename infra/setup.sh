@@ -87,7 +87,6 @@ UNIT
 fi
 
 step "Secrets file"
-fresh=
 if ! on 'sudo test -s /etc/classfork/api.env'; then
   # The key goes from file to file and is never on a command line or a screen.
   on "ADDRESS=$address bash -c '
@@ -99,10 +98,9 @@ if ! on 'sudo test -s /etc/classfork/api.env'; then
     # virtax promises at most twice the memory. Keep 4 GiB for the lesson, the teacher and copies.
     room=\$(awk \"/MemTotal/{print int(\\\$2 / 1048576 * 2) - 4}\" /proc/meminfo)
     { echo MACHINES=virtax; echo VIRTAX_API=\$ADDRESS; echo VIRTAX_API_KEY=\$key
-      echo TEACHER_PASSWORD=\$(openssl rand -hex 16); echo SECURE_COOKIES=1
+      echo SECURE_COOKIES=1
       echo MAX_STUDENTS=\$((room < 40 ? room : 40)); } | sudo tee /etc/classfork/api.env >/dev/null
   '" < "$STATE/.virtax-state/api-key"
-  fresh=1
 fi
 
 step "Lesson"
@@ -119,7 +117,7 @@ VM=$VM ./infra/deploy.sh
 cat <<DONE
 
 $VM is set up: https://$VM.boxd.sh
-- Teacher password: ${fresh:+a random one for now. }./infra/password.sh $VM sets yours.
+- Anyone who opens it can create a class. /etc/classfork/api.env has the limits.
 - It sleeps after an hour without visitors, and wakes when somebody opens it. To keep it awake
   (it then costs credits day and night):  boxd machine config set $VM auto-hibernate.timeout 0
 DONE

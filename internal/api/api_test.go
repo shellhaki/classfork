@@ -37,7 +37,7 @@ func setup(t *testing.T) *rig {
 	ctx, stop := context.WithCancel(context.Background())
 	fake := NewFake(0)
 	hub := NewHub(ctx, fake)
-	handler, service, err := New(ctx, db, fake, hub, "secret", false, 40)
+	handler, service, err := New(ctx, db, fake, hub, false, 40, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,15 +81,13 @@ func (b *browser) want(status int, method, path, body string) {
 
 func (r *rig) teacher() *browser {
 	r.t.Helper()
-	b := r.browser()
-	b.want(204, "POST", "/teacher/login", `{"password":"secret"}`)
-	return b
+	return r.browser()
 }
 
 func (b *browser) class() ClassView {
 	b.t.Helper()
 	var c ClassView
-	if got := b.call("POST", "/classes", `{"name":"Web"}`, &c); got != 201 {
+	if got := b.call("POST", "/classes", `{"name":"Web","password":"pass"}`, &c); got != 201 {
 		b.t.Fatal("create class:", got)
 	}
 	b.settle(c.ID)
@@ -100,7 +98,7 @@ func (r *rig) join(code, name string) (*browser, string) {
 	r.t.Helper()
 	b := r.browser()
 	var me StudentView
-	if got := b.call("POST", "/join", fmt.Sprintf(`{"code":%q,"name":%q}`, code, name), &me); got != 201 {
+	if got := b.call("POST", "/join", fmt.Sprintf(`{"code":%q,"password":"pass","name":%q}`, code, name), &me); got != 201 {
 		r.t.Fatalf("%s joins: %d", name, got)
 	}
 	return b, me.Machine.ID
@@ -190,7 +188,8 @@ func TestWholeClassJoinsFromOneAddress(t *testing.T) {
 		r.join(c.Code, fmt.Sprint("Student ", i))
 	}
 	late := r.browser()
-	late.want(503, "POST", "/join", `{"code":"`+c.Code+`","name":"One too many"}`)
+	late.want(503, "POST", "/join", `{"code":"`+c.Code+`","password":"pass","name":"One too many"}`)
+	late.want(503, "POST", "/classes", `{"name":"No room","password":"pass"}`)
 }
 
 func TestWrongTriesAreLimited(t *testing.T) {
@@ -198,13 +197,116 @@ func TestWrongTriesAreLimited(t *testing.T) {
 	c := r.teacher().class()
 	b := r.browser()
 	for range 10 {
-		b.want(404, "POST", "/join", `{"code":"WRONG1","name":"x"}`)
-		b.want(401, "POST", "/teacher/login", `{"password":"wrong"}`)
+		b.want(404, "POST", "/join", `{"code":"WRONG1","password":"pass","name":"x"}`)
+		b.want(401, "POST", "/teacher/login", `{"key":"wrong"}`)
+		b.want(401, "POST", "/join", `{"code":"`+c.Code+`","password":"wrong","name":"x"}`)
 	}
-	b.want(400, "POST", "/join", `{"code":"WRONG1","name":"x"}`)
-	b.want(400, "POST", "/teacher/login", `{"password":"wrong"}`)
+	b.want(400, "POST", "/join", `{"code":"WRONG1","password":"pass","name":"x"}`)
+	b.want(400, "POST", "/teacher/login", `{"key":"wrong"}`)
 	r.join(c.Code, "Ada") // the right answer still works
-	r.teacher()
+	for range 10 {
+		b.want(401, "POST", "/join", `{"code":"`+c.Code+`","password":"","name":"x"}`)
+	}
+	// Now even the right one has to wait, or guessing would go on for ever.
+	b.want(400, "POST", "/join", `{"code":"`+c.Code+`","password":"pass","name":"x"}`)
+}
+
+func TestCreateLimits(t *testing.T) {
+	r := setup(t)
+	b := r.browser()
+	b.want(400, "POST", "/classes", `{"name":"Web","password":"abc"}`)
+	b.want(400, "POST", "/classes", `{"name":" ","password":"pass"}`)
+	for range 3 {
+		b.class()
+	}
+	var mine []Summary
+	if b.call("GET", "/classes", "", &mine); len(mine) != 3 {
+		t.Error("one browser must keep all its classes:", mine)
+	}
+	b.want(503, "POST", "/classes", `{"name":"One too many","password":"pass"}`)
+}
+
+func TestTeacherKey(t *testing.T) {
+	r := setup(t)
+	teacher := r.teacher()
+	c := teacher.class()
+	var made struct{ Key string }
+	if got := teacher.call("POST", "/classes/"+c.ID+"/key", "", &made); got != 201 || made.Key == "" {
+		t.Fatal("key:", got)
+	}
+	laptop := r.browser()
+	own := laptop.class() // a teacher of something else already
+	laptop.want(403, "GET", "/classes/"+c.ID, "")
+	laptop.want(200, "POST", "/teacher/login", `{"key":"`+made.Key+`"}`)
+	laptop.want(200, "GET", "/classes/"+c.ID, "")
+	laptop.want(200, "GET", "/classes/"+own.ID, "")
+	r.browser().want(401, "POST", "/teacher/login", `{"key":"`+made.Key+`"}`) // works once
+	r.browser().want(401, "POST", "/teacher/login", `{"key":""}`)
+}
+
+func TestEndClass(t *testing.T) {
+	r := setup(t)
+	teacher, other := r.teacher(), r.teacher()
+	c, kept := teacher.class(), other.class()
+	ada, id := r.join(c.Code, "Ada")
+	r.join(c.Code, "Tobi")
+	teacher.want(202, "POST", "/classes/"+c.ID+"/fork", `{"replace":true}`)
+	teacher.want(409, "DELETE", "/classes/"+c.ID, "") // not in the middle of a fork
+	r.settle(c.ID)
+	teacher.want(202, "POST", "/machines/"+id+"/debug", "")
+	r.settle(c.ID)
+	mine := ada.open("/machines/" + id + "/terminal")
+	if _, err := until(mine, "Fake terminal"); err != nil {
+		t.Fatal(err)
+	}
+
+	teacher.want(202, "DELETE", "/classes/"+c.ID, "")
+	r.closes(mine, replaced, "the terminal of an ended class")
+	ada.want(401, "GET", "/me", "")
+	r.closes(ada.open("/machines/"+id+"/terminal"), notSignedIn, "terminal after the end")
+	teacher.want(403, "GET", "/classes/"+c.ID, "")
+	r.browser().want(404, "POST", "/join", `{"code":"`+c.Code+`","password":"pass","name":"Late"}`)
+	r.s.Wait()
+	var left int
+	if err := r.db.QueryRow("SELECT count(*) FROM classes").Scan(&left); err != nil || left != 1 {
+		t.Error("classes left:", left, err)
+	}
+	if m, _ := r.fake.ReadMemory(context.Background()); m.Machines != 1 {
+		t.Errorf("%d machines are left, want only the other class's teacher", m.Machines)
+	}
+	other.want(200, "GET", "/classes/"+kept.ID, "")
+}
+
+func TestOldClassesEnd(t *testing.T) {
+	r := setup(t)
+	open, idle := r.teacher().class(), r.teacher().class()
+	on := map[string]bool{open.ID: true}
+	left := func() (ids []string) {
+		r.s.Wait()
+		rows, err := r.db.Query("SELECT id FROM classes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	r.s.EndOld(on, time.Now().Add(50*time.Minute))
+	if got := left(); len(got) != 2 {
+		t.Fatal("ended too early:", got)
+	}
+	r.s.EndOld(on, time.Now().Add(70*time.Minute))
+	if got := left(); len(got) != 1 || got[0] != open.ID {
+		t.Fatal("only the idle class must end:", got, idle.ID)
+	}
+	r.s.EndOld(on, time.Now().Add(25*time.Hour))
+	if got := left(); len(got) != 0 {
+		t.Fatal("a day is the limit:", got)
+	}
 }
 
 func TestWhoMayDoWhat(t *testing.T) {
@@ -218,15 +320,15 @@ func TestWhoMayDoWhat(t *testing.T) {
 
 	nobody := r.browser()
 	for _, call := range [][2]string{
-		{"GET", "/me"}, {"GET", "/classes"}, {"POST", "/classes"}, {"GET", "/classes/" + c.ID},
-		{"POST", "/classes/" + c.ID + "/fork"}, {"POST", "/machines/" + adas + "/stuck"},
+		{"GET", "/me"}, {"GET", "/classes"}, {"GET", "/classes/" + c.ID}, {"DELETE", "/classes/" + c.ID},
+		{"POST", "/classes/" + c.ID + "/key"}, {"POST", "/classes/" + c.ID + "/fork"}, {"POST", "/machines/" + adas + "/stuck"},
 		{"POST", "/machines/" + adas + "/reset"}, {"POST", "/machines/" + adas + "/debug"},
 		{"DELETE", "/machines/" + adas},
 	} {
 		nobody.want(401, call[0], call[1], "")
 	}
 	for _, call := range [][2]string{
-		{"GET", "/classes"}, {"POST", "/classes"}, {"GET", "/classes/" + c.ID},
+		{"GET", "/classes/" + c.ID}, {"DELETE", "/classes/" + c.ID}, {"POST", "/classes/" + c.ID + "/key"},
 		{"POST", "/classes/" + c.ID + "/fork"}, {"POST", "/machines/" + tobis + "/stuck"},
 		{"POST", "/machines/" + tobis + "/reset"}, {"POST", "/machines/" + adas + "/debug"},
 		{"POST", "/machines/" + c.Teacher.ID + "/reset"},
@@ -235,6 +337,18 @@ func TestWhoMayDoWhat(t *testing.T) {
 		ada.want(403, call[0], call[1], `{"replace":true,"stuck":true,"name":"x"}`)
 	}
 	teacher.want(403, "DELETE", "/machines/"+adas, "") // only copies can be removed
+
+	stranger := r.teacher() // runs another class
+	stranger.class()
+	for _, call := range [][2]string{
+		{"GET", "/classes/" + c.ID}, {"DELETE", "/classes/" + c.ID}, {"POST", "/classes/" + c.ID + "/key"},
+		{"POST", "/classes/" + c.ID + "/fork"}, {"POST", "/machines/" + adas + "/reset"},
+		{"POST", "/machines/" + adas + "/debug"}, {"POST", "/machines/" + c.Teacher.ID + "/reset"},
+	} {
+		stranger.want(403, call[0], call[1], `{"replace":true}`)
+	}
+	r.closes(stranger.open("/machines/"+adas+"/terminal"), notYours, "another class's terminal")
+	r.closes(stranger.open("/classes/"+c.ID+"/live"), notYours, "another class's live updates")
 
 	r.closes(nobody.open("/machines/"+adas+"/terminal"), notSignedIn, "terminal, signed out")
 	r.closes(nobody.open("/me/live"), notSignedIn, "live, signed out")
@@ -437,10 +551,10 @@ func TestRestartInTheMiddle(t *testing.T) {
 }
 
 func TestPasswordsAndCodes(t *testing.T) {
-	if len(ClassCode()) != 6 || !RightPassword("a", "a") || RightPassword("b", "a") || RightPassword("", "") {
+	if len(ClassCode()) != 6 || !RightPassword("a", HashPassword("a")) || RightPassword("b", HashPassword("a")) || RightPassword("", "") {
 		t.Error("codes or passwords are checked wrongly")
 	}
-	if MayUse([]Session{{Role: "student"}}, "") {
+	if mayUse([]Session{{Role: "student"}}, machine{}) {
 		t.Error("a student without a machine may use nothing")
 	}
 }

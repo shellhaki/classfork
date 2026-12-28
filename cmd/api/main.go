@@ -42,9 +42,6 @@ func run() error {
 	default:
 		return errors.New("set MACHINES to fake or virtax")
 	}
-	if os.Getenv("TEACHER_PASSWORD") == "" {
-		return errors.New("set TEACHER_PASSWORD")
-	}
 	db, err := api.OpenDB(env("DB_PATH", "classfork.db"))
 	if err != nil {
 		return err
@@ -55,7 +52,11 @@ func run() error {
 	if err != nil || maxStudents < 1 {
 		return errors.New("invalid MAX_STUDENTS")
 	}
-	handler, service, err := api.New(ctx, db, m, hub, os.Getenv("TEACHER_PASSWORD"), os.Getenv("SECURE_COOKIES") == "1", maxStudents)
+	maxClasses, err := strconv.Atoi(env("MAX_CLASSES", "8"))
+	if err != nil || maxClasses < 1 {
+		return errors.New("invalid MAX_CLASSES")
+	}
+	handler, service, err := api.New(ctx, db, m, hub, os.Getenv("SECURE_COOKIES") == "1", maxStudents, maxClasses)
 	if err != nil {
 		return err
 	}

@@ -4,7 +4,7 @@
 
 Classfork copies one live Linux machine to a whole class.
 
-The teacher sets up one machine: files, a database, a web server that is already running. They press **Fork class**. A few seconds later every student has their own copy in the browser, with the same programs still running from the same point. Students install nothing, and a phone is enough.
+The teacher creates a class with a name and a password, and gets a class code. Nobody needs an account. The teacher sets up one machine: files, a database, a web server that is already running. They press **Fork class**. A few seconds later every student has their own copy in the browser, with the same programs still running from the same point. Students join with the code, the password and their name. They install nothing, and a phone is enough.
 
 ![The teacher's dashboard with 28 student machines on one server](docs/dashboard.png)
 
@@ -78,10 +78,10 @@ The API can run with fake machines, which echo what you type. You need Go 1.27 a
 ```bash
 git clone https://github.com/shellhaki/classfork && cd classfork
 npm --prefix apps/web ci && npm --prefix apps/web run build
-MACHINES=fake TEACHER_PASSWORD=dev go run ./cmd/api
+MACHINES=fake go run ./cmd/api
 ```
 
-Open <http://localhost:3000/teach> and sign in with `dev`. Make a class, then join it as a student from a private window at <http://localhost:3000>. The fake machines invent their memory figures.
+Open <http://localhost:3000> and create a class, then join it from a private window. The fake machines invent their memory figures.
 
 Tests: `go test -race ./...`
 
@@ -91,7 +91,6 @@ On [boxd](https://boxd.sh), one command makes the machine, installs virtax, prep
 
 ```bash
 ./infra/setup.sh my-classfork --new   # uses boxd credits while it runs
-./infra/password.sh my-classfork      # choose the teacher password
 ```
 
 For any other x86-64 Linux server with KVM, see [infra/README.md](infra/README.md) for virtax and the lesson image, and [infra/DEPLOY.md](infra/DEPLOY.md) for Classfork.
@@ -99,7 +98,8 @@ For any other x86-64 Linux server with KVM, see [infra/README.md](infra/README.m
 ## What does not work yet
 
 - Every class starts from the same lesson. To change it, someone has to make a new template on the server.
-- There is one teacher password, not one account per teacher.
-- A class cannot be ended from the web app. `infra/clean-classes.sh` removes them on the server.
+- Anyone who can open the site can create a class, and its machines reach the internet. The limits are how many classes and students fit, ten new classes a minute, and that a class ends after a day or an idle hour. A public server would need more than that.
+- All classes share the room of one server.
+- Nothing is kept when a class ends.
 - If the server restarts, the running machines are lost, as in a power cut.
 - We have tested up to 28 students through the benchmark and 27 through the web app, on one server. We have not tested it with a real class yet.

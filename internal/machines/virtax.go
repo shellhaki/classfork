@@ -200,7 +200,11 @@ func (v *Virtax) ForkForTeacher(ctx context.Context, student Ref, name string) (
 }
 
 func (v *Virtax) RemovePoint(ctx context.Context, ref PointRef) error {
-	return v.client.Point.Remove(ctx, virtax.PointID(ref.Point))
+	err := v.client.Point.Remove(ctx, virtax.PointID(ref.Point))
+	if errors.Is(err, virtax.ErrMissing) {
+		return nil
+	}
+	return err
 }
 
 type shell struct{ *virtax.Process }

@@ -1,14 +1,21 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes } from "react-router";
 import "./index.css";
 import { Join } from "./Join";
-import { Student } from "./Student";
 import { Teach } from "./Teach";
 import { ClassPage } from "./ClassPage";
 import { Dashboard } from "./Dashboard";
-import { TeacherMachine } from "./TeacherMachine";
 import { Notice } from "./ui";
+
+// The front page does not need the terminal, and the app does not need the front page.
+const Landing = lazy(() => import("./Landing").then((m) => ({ default: m.Landing })));
+const Student = lazy(() => import("./Student").then((m) => ({ default: m.Student })));
+const TeacherMachine = lazy(() => import("./TeacherMachine").then((m) => ({ default: m.TeacherMachine })));
+
+// Links with only a code, which teachers shared before the front page existed.
+if (location.pathname === "/" && new URLSearchParams(location.search).has("code"))
+  history.replaceState(null, "", `/join${location.search}`);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -18,16 +25,19 @@ createRoot(document.getElementById("root")!).render(
       </p>
     )}
     <BrowserRouter>
+      <Suspense>
       <Routes>
-        <Route path="/" element={<Join />} />
+        <Route path="/" element={<Landing />} />
+        <Route path="/join" element={<Join />} />
         <Route path="/machine" element={<Student />} />
         <Route path="/teach" element={<Teach />} />
         <Route path="/teach/:classId" element={<ClassPage />}>
           <Route index element={<Dashboard />} />
           <Route path=":machineId" element={<TeacherMachine />} />
         </Route>
-        <Route path="*" element={<Notice text="There is no page here."><Link className="underline" to="/">Join a class</Link></Notice>} />
+        <Route path="*" element={<Notice text="There is no page here."><Link className="underline" to="/">Classfork</Link></Notice>} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   </StrictMode>,
 );

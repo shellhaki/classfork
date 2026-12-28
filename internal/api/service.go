@@ -188,7 +188,13 @@ func (s *Service) copyStudent(source machine) (MachineView, error) {
 	if !s.claim(copy) {
 		return v, ErrBusy
 	}
-	_, err = s.db.Exec("INSERT INTO machines(id,class_id,kind,owner,state,debug_of) VALUES(?,?,'debug',?,'forking',?)", v.ID, source.classID, v.Owner, source.id)
+	made, err := s.db.Exec(`INSERT INTO machines(id,class_id,kind,owner,state,debug_of) SELECT ?,?,'debug',?,'forking',?
+        WHERE (SELECT count(*) FROM machines WHERE kind='debug') < ?`, v.ID, source.classID, v.Owner, source.id, maxCopies)
+	if err == nil {
+		if n, _ := made.RowsAffected(); n == 0 {
+			err = failure{503, "no-room", "The server has no room for another copy. Remove one you are done with."}
+		}
+	}
 	if err != nil {
 		s.release(copy)
 		return v, err
@@ -218,6 +224,138 @@ func (s *Service) removeDebug(m machine) error {
 		}
 		s.save(m, "DELETE FROM machines WHERE id=?", m.id)
 	})
+}
+
+// EndClass removes the class with all its machines. Everybody is signed out of
+// it at once, and the machines go in the background.
+func (s *Service) EndClass(classID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	busy := s.classes[classID]
+	for _, class := range s.working {
+		busy = busy || class == classID
+	}
+	if busy {
+		return ErrBusy
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{
+		"DELETE FROM sessions WHERE role='student' AND machine_id IN (SELECT id FROM machines WHERE class_id=?)",
+		"DELETE FROM teaching WHERE class_id=?",
+		"UPDATE classes SET ending='yes', teacher_key='' WHERE id=?",
+	} {
+		if _, err := tx.Exec(query, classID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.classes[classID] = true
+	s.jobs.Go(func() {
+		defer s.changed(classID)
+		if err := s.clear(classID); err != nil {
+			// EndOld tries again.
+			log.Printf("end class %s: %T", classID, err)
+		}
+		s.mu.Lock()
+		delete(s.classes, classID)
+		s.mu.Unlock()
+	})
+	return nil
+}
+
+func (s *Service) clear(classID string) error {
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Minute)
+	defer cancel()
+	all, err := s.find("class_id = ?", classID)
+	if err != nil {
+		return err
+	}
+	var group sync.WaitGroup
+	failed := make([]error, len(all))
+	slots := make(chan struct{}, 5)
+	for i, m := range all {
+		slots <- struct{}{}
+		group.Go(func() {
+			defer func() { <-slots }()
+			s.hub.Drop(m.id)
+			if m.ref.Machine == "" {
+				return
+			}
+			if failed[i] = s.machines.RemoveMachine(ctx, m.ref); failed[i] == nil {
+				_, failed[i] = s.db.Exec("UPDATE machines SET vx_machine='', vx_network='' WHERE id=?", m.id)
+			}
+		})
+	}
+	group.Wait()
+	if err := errors.Join(failed...); err != nil {
+		return err
+	}
+	point, err := s.point(classID)
+	if err != nil {
+		return err
+	}
+	if point.Point != "" {
+		if err := s.machines.RemovePoint(ctx, point); err != nil {
+			return err
+		}
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{"DELETE FROM machines WHERE class_id=?", "DELETE FROM classes WHERE id=?"} {
+		if _, err := tx.Exec(query, classID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+const (
+	idleLimit = time.Hour // nobody has the class open
+	ageLimit  = day       // as long as a sign-in lasts
+	maxCopies = 3
+)
+
+// EndOld ends the classes that nobody ended: anyone may create one, and each
+// holds room that others need.
+func (s *Service) EndOld(open map[string]bool, at time.Time) {
+	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	for id := range open {
+		if _, err := s.db.Exec("UPDATE classes SET seen_at=? WHERE id=?", stamp(at), id); err != nil {
+			log.Printf("seen class %s: %T", id, err)
+			return
+		}
+	}
+	rows, err := s.db.Query(`SELECT id FROM classes WHERE ending <> '' OR created_at < ?
+        OR max(created_at, seen_at) < ?`, stamp(at.Add(-ageLimit)), stamp(at.Add(-idleLimit)))
+	if err != nil {
+		log.Printf("old classes: %T", err)
+		return
+	}
+	var old []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			old = append(old, id)
+		}
+	}
+	rows.Close()
+	for _, id := range old {
+		if err := s.EndClass(id); err != nil && !errors.Is(err, ErrBusy) {
+			log.Printf("end old class %s: %T", id, err)
+		}
+	}
+	if _, err := s.db.Exec("DELETE FROM sessions WHERE expires_at < ?", at.Unix()); err != nil {
+		log.Printf("old sessions: %T", err)
+	}
 }
 
 func (s *Service) change(id string, work func(machine)) error {
