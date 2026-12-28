@@ -1,5 +1,82 @@
 # Results
 
+## virtax on classfork-staging (boxd 4 vCPU / 16 GB), 2026-12-28
+
+Server: boxd machine `classfork-staging`, 4 vCPU (AMD EPYC), 15.6 GiB RAM,
+Ubuntu 24.04, kernel `6.18.0-boxd6`, virtax 0.1.24 on one node. Every machine
+has 1 CPU and 1 GiB. Classfork commit `be31188`.
+
+### Benchmark
+
+Run on the server itself, one after another:
+`./bench -n N -work`, five forks at a time. A template machine was running
+throughout, and is part of "before forks".
+
+| | n=1 | n=5 | n=24 | n=28 |
+|---|---|---|---|---|
+| capture lesson | 69 ms | 65 ms | 72 ms | 76 ms |
+| whole class | 210 ms | 543 ms | 2.395 s | 2.969 s |
+| one fork, middle | 210 ms | 467 ms | 457 ms | 511 ms |
+| one fork, slowest | 210 ms | 543 ms | 648 ms | 771 ms |
+| RAM promised | 1 GiB | 5 GiB | 24 GiB | 28 GiB |
+| server RAM in use, before forks | 1699 MiB | 1714 MiB | 1729 MiB | 1729 MiB |
+| server RAM in use, 15 s after forks | 1743 MiB | 1805 MiB | 2115 MiB | 2196 MiB |
+| server RAM in use, during work | 1804 MiB | 2106 MiB | 3570 MiB | 3877 MiB |
+
+- "In use" is `MemTotal` minus `MemAvailable` from the server's
+  `/proc/meminfo`. Earlier runs used the figure virtax reports. virtax passes
+  that on only after a big change: with 24 forks it stayed at 1709 MiB for
+  87 seconds while the server had gone to 3202 MiB. That is why the 0.00 GiB
+  figures of 27 December below must not be quoted.
+- "Work" means that every fork holds 50 MiB of random data, edits files and
+  runs a small Python program (the workload in `cmd/bench/main.go`).
+- "Before forks" was read before the capture, with the bench's own teacher
+  machine already running.
+- 30 forks were not tried here: virtax may promise twice the server's memory,
+  about 31 GiB, and the template and teacher need 2 of those.
+- One run each. Runs earlier the same day gave 2.39, 2.40 and 2.47 s for n=24.
+
+### A class through the web address
+
+`python3 infra/class_test.py 27 10` from a laptop, over HTTPS:
+
+```
+teacher's counter: 43
+27 of 27 live in 3.7 s, as seen by this client. One fork: middle 474 ms, slowest 725 ms
+27 of 27 terminals, all at once, carried on at 44
+10 rounds of stuck, debug, remove copy and reset: 50 of 50 checks passed
+```
+
+A run with 24 students earlier that day also passed. Afterwards 25 machines,
+25 networks and 1 point existed: nothing was left over from the 10 rounds.
+
+The picture in the README is a third class, of 28, on the same server. It
+showed 30.0 GiB promised and 2.1 GiB used while the machines were idle.
+
+### Isolation
+
+`sudo bash infra/isolation-test.sh`, from inside two students' machines: all
+23 checks passed. `https://example.com` works. Blocked: the server's own
+addresses on ports 22, 3000 and 7400, the server's gateway, virtax's internal
+addresses, cloud metadata, private ranges, mail ports 25 and 587, and IPv6.
+One student cannot reach the other's machine.
+
+This replaces "not yet tested" in the notes of 27 December below.
+
+### In a browser
+
+Chromium, against the same server: the teacher's counter carried on in two
+students' terminals, `vim` survived a resize and a page refresh, and a restart
+of the API with `vim` open kept the text and the terminal carried on without a
+refresh.
+
+### Not tested
+
+A real phone, a class of real people, 30 or more students through the web app,
+and `classfork-vm` with this version.
+
+---
+
 ## virtax on classfork-vm (boxd 16 vCPU / 32 GiB, Frankfurt), 2026-12-27
 
 Server: boxd machine `classfork-vm`, 16 vCPU, 31.4 GiB RAM, 98G disk
