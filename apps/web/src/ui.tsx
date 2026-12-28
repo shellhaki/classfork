@@ -33,7 +33,7 @@ export function Button({ solid, className = "", ...rest }: ComponentProps<"butto
     : "bg-white/75 text-ink hover:bg-white";
   return (
     <button type="button" {...rest}
-      className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold whitespace-nowrap disabled:cursor-default disabled:bg-line disabled:text-muted ${look} ${className}`} />
+      className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-bold whitespace-nowrap disabled:cursor-default disabled:bg-line disabled:text-muted ${look} ${className}`} />
   );
 }
 
@@ -81,16 +81,18 @@ export function Notice({ text, children, working, id }: { text: string; children
 }
 
 // A button that says what will be lost before it does anything.
-export function AskFirst({ label, title, lost, yes, onYes, disabled, solid }: {
-  label: string; title: string; lost: string; yes: string;
-  onYes: () => void; disabled?: boolean; solid?: boolean;
+export function AskFirst({ label, title, lost, yes, onYes, disabled, className }: {
+  label: ReactNode; title: string; lost: string; yes: string;
+  onYes: () => void; disabled?: boolean; className?: string; // className: a look of its own
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (open) box.current?.showModal(); }, [open]);
   return (
     <>
-      <Button solid={solid} disabled={disabled} onClick={() => setOpen(true)}>{label}</Button>
+      {className
+        ? <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
+        : <Button disabled={disabled} onClick={() => setOpen(true)}>{label}</Button>}
       {open && (
         <dialog ref={box} onClose={() => setOpen(false)} aria-labelledby="ask-title" aria-describedby="ask-lost"
           className="w-[min(27rem,calc(100vw-2rem))] rounded-3xl bg-sand p-7 text-ink backdrop:bg-ink/60">
