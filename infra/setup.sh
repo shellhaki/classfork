@@ -38,7 +38,7 @@ boxd machine proxy set-port --vm "$VM" --port 3000 >/dev/null
 step "Packages"
 on 'dpkg -s linux-headers-$(uname -r) dkms jq sqlite3 >/dev/null 2>&1 || {
   export DEBIAN_FRONTEND=noninteractive
-  sudo -E apt-get update -qq && sudo -E apt-get install -y -qq linux-headers-$(uname -r) dkms jq sqlite3 >/dev/null; }'
+  sudo -E apt-get update -qq && sudo -E apt-get install -y -qq linux-headers-$(uname -r) dkms jq sqlite3 >/dev/null 2>&1; }'
 
 step "virtax"
 address=$(on "ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'")
