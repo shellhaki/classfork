@@ -38,9 +38,9 @@ func main() {
 	}
 }
 
-// virtax refreshes its memory figure about every half minute, so a reading
-// taken sooner can still be the old one.
-const settle = 75 * time.Second
+// How long machines run before their memory is read. Run bench on the server
+// itself: from elsewhere the figure comes from virtax and can be out of date.
+const settle = 15 * time.Second
 
 // What a student's machine does in -work: change some files, run a small
 // program, then keep 50 MiB of random bytes, which no two machines share.

@@ -2,6 +2,7 @@ package machines
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	virtax "github.com/shellhaki/classfork/sdk/go"
@@ -122,5 +123,22 @@ func TestKeepName(t *testing.T) {
 	}
 	if keepName("a") == keepName("b") {
 		t.Error("keep names for different machines must differ")
+	}
+}
+
+func TestReadMeminfo(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, text  string
+		used, total uint64
+	}{
+		{"linux", "MemTotal:  100 kB\nMemFree:  10 kB\nMemAvailable:  60 kB\nHugePages_Total:  0\n", 40 << 10, 100 << 10},
+		{"no available figure", "MemTotal: 100 kB\n", 0, 0},
+		{"nonsense", "MemTotal: 1 kB\nMemAvailable: 2 kB\n", 0, 0},
+		{"empty", "", 0, 0},
+	} {
+		if used, total := readMeminfo(strings.NewReader(tt.text)); used != tt.used || total != tt.total {
+			t.Errorf("%s: readMeminfo = (%d, %d), want (%d, %d)", tt.name, used, total, tt.used, tt.total)
+		}
 	}
 }
