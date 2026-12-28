@@ -37,7 +37,7 @@ Our proof is a counter that lives only in a program's memory. The teacher's coun
 ```
 
 - Every student machine has its own network, so students cannot reach each other. Machines reach the internet, but not our server, private networks or mail ports.
-- A new fork gets its own machine ID, host keys and random seed, because a copy would otherwise share them.
+- A new fork gets its own machine ID and SSH host keys, because a copy would otherwise share them.
 - If a tab closes or the network drops, the shell keeps running and the terminal joins it again.
 
 | Folder | What is in it |
