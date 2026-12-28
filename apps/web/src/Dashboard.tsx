@@ -8,6 +8,11 @@ import { Memory } from "./Memory";
 import { TopBar } from "./TopBar";
 import { AskFirst, Problem, State, useAction, WORD } from "./ui";
 
+// Students, the teacher's machine and Fork class are all the same kind of tile.
+const TILE = "flex h-20 w-full flex-col justify-between rounded-2xl px-3.5 py-3 text-left transition-[background-color,translate] duration-300 hover:not-disabled:-translate-y-0.5 motion-reduce:transition-none sm:h-28";
+const TILE_NAME = "text-lg leading-tight font-bold tracking-tight";
+const TILE_TEXT = "text-[.8125rem] leading-snug font-medium";
+
 export function Dashboard() {
   const { view, samples, connected, forkFailed } = useClass();
   const fork = useAction();
@@ -17,21 +22,27 @@ export function Dashboard() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar>
-        <Link to={view.teacher.id} className="inline-flex min-h-11 items-center gap-3 rounded-full bg-sand px-5 text-sm font-semibold hover:bg-line">
-          My machine <span className="font-medium text-muted"><State state={view.teacher.state} /></span>
-        </Link>
-        <AskFirst solid label={view.forking ? "Forking..." : "Fork class"} {...question(view)}
-          disabled={view.forking || fork.busy || view.teacher.state !== "live"}
-          onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
-      </TopBar>
+      <TopBar />
 
-      <div className="grid flex-1 grid-cols-1 content-start gap-2 px-4 pb-4 lg:grid-cols-[minmax(0,1fr)_18.25rem] lg:grid-rows-[auto_1fr] lg:gap-x-5 lg:px-6">
+      <div className="grid flex-1 grid-cols-1 content-start gap-2 px-4 pb-4 lg:grid-cols-[minmax(0,1fr)_18.25rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-5 lg:px-6">
         <section aria-label="How students join" className="rounded-3xl bg-sun px-5 py-4 lg:col-start-2">
           <p className="text-sm font-medium">Join at <span className="break-all">{location.host}</span></p>
           <strong data-code className="block text-5xl leading-tight font-extrabold tracking-[.03em] select-all">{view.code}</strong>
         </section>
-        <main className="min-w-0 pt-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:pt-0">
+        <div className="grid grid-cols-2 gap-2 lg:col-start-2">
+          <Link to={view.teacher.id} className={`${TILE} bg-sand hover:bg-line`}>
+            <span className={TILE_NAME}>My machine</span>
+            <span className={TILE_TEXT}>{WORD[view.teacher.state]}</span>
+          </Link>
+          <AskFirst {...question(view)} disabled={view.forking || fork.busy || view.teacher.state !== "live"}
+            className={`${TILE} bg-orange hover:bg-[#ff7d4d] disabled:cursor-default disabled:bg-sand disabled:text-muted`}
+            label={<>
+              <span className={TILE_NAME}>{view.forking ? "Forking..." : "Fork class"}</span>
+              <span className={TILE_TEXT}>{view.students.length === 1 ? "To 1 student" : `To ${view.students.length} students`}</span>
+            </>}
+            onYes={() => void fork.run(() => api("POST", `/classes/${view.id}/fork`, { replace: true }))} />
+        </div>
+        <main className="min-w-0 pt-3 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:pt-0">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <h1 className="min-w-0 truncate pb-1 text-[2.75rem] leading-tight"><bdi>{view.name}</bdi></h1>
             <p role="status" className="font-medium text-muted">
@@ -89,9 +100,9 @@ function Student({ machine }: { machine: MachineView }) {
     : state === "waiting" ? "bg-sand" : "bg-sand animate-pulse motion-reduce:animate-none";
   return (
     <button type="button" onClick={() => void go(machine.id)}
-      className={`flex h-20 w-full flex-col justify-between rounded-2xl px-3.5 py-3 text-left transition-[background-color,translate] duration-300 sm:h-28 hover:-translate-y-0.5 motion-reduce:transition-none ${look}`}>
-      <bdi className="block w-full truncate text-lg leading-tight font-bold tracking-tight">{machine.owner}</bdi>
-      <span className={`line-clamp-2 text-[.8125rem] leading-snug font-medium ${stuckSince ? "text-sun" : ""}`}>
+      className={`${TILE} ${look}`}>
+      <bdi className={`block w-full truncate ${TILE_NAME}`}>{machine.owner}</bdi>
+      <span className={`line-clamp-2 ${TILE_TEXT} ${stuckSince ? "text-sun" : ""}`}>
         {stuckSince && <Stuck since={stuckSince} />}
         {(!stuckSince || state !== "live") && WORD[state]}
         {state === "live" && !stuckSince && forkMs !== null && <span className="tabular-nums"> in {(forkMs / 1000).toFixed(1)} s</span>}
