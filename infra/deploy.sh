@@ -22,7 +22,7 @@ cp cmd/api/classfork-api.service infra/install.sh "$out/"
 git rev-parse --short HEAD > "$out/version"
 
 # COPYFILE_DISABLE keeps macOS from adding its own ._ files.
-COPYFILE_DISABLE=1 tar -czf "$out/classfork.tgz" -C "$out" api dist classfork-api.service install.sh version
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/classfork.tgz" -C "$out" api dist classfork-api.service install.sh version
 boxd machine cp "$out/classfork.tgz" "$VM:/home/boxd/classfork.tgz"
 boxd machine exec "$VM" -- bash -c 'set -e; d=$(mktemp -d); tar -xzf /home/boxd/classfork.tgz -C "$d"; sudo bash "$d/install.sh" "$d"; rm -rf "$d"'
 echo "live: https://$VM.boxd.sh"

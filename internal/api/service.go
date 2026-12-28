@@ -96,6 +96,7 @@ func (s *Service) replace(m machine, state string,
 	if !s.save(m, "UPDATE machines SET state = ?, problem=NULL WHERE id = ?", state, m.id) {
 		return false
 	}
+	s.hub.Replacing(m.id)
 	started := time.Now()
 	next, err := provision(ctx)
 	if next.Machine == "" && m.ref.Machine != "" && errors.Is(err, context.Canceled) {

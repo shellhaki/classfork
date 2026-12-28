@@ -41,6 +41,7 @@ type room struct {
 	recent  []byte
 	viewers map[*viewer]bool
 	ended   websocket.StatusCode
+	leaving bool // its machine is being replaced, so the shell will end first
 }
 
 type viewer struct {
@@ -102,7 +103,13 @@ func (h *Hub) room(id string, ref machines.Ref) *room {
 		}
 		_ = r.shell.Wait()
 		h.forget(id, r)
-		r.end(tooSlow)
+		r.mu.Lock()
+		code := tooSlow
+		if r.leaving {
+			code = replaced
+		}
+		r.mu.Unlock()
+		r.end(code)
 	}()
 	return r
 }
@@ -112,6 +119,19 @@ func (h *Hub) forget(id string, r *room) {
 	defer h.mu.Unlock()
 	if h.rooms[id] == r {
 		delete(h.rooms, id)
+	}
+}
+
+// Replacing says that this machine is about to be swapped for another. The old
+// one is gone before Drop is called, and its viewers must hear why.
+func (h *Hub) Replacing(id string) {
+	h.mu.Lock()
+	r := h.rooms[id]
+	h.mu.Unlock()
+	if r != nil {
+		r.mu.Lock()
+		r.leaving = true
+		r.mu.Unlock()
 	}
 }
 

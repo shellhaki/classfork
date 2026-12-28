@@ -7,6 +7,7 @@ CLASSFORK_URL=https://classfork-vm.boxd.sh TEACHER_PASSWORD=... python3 infra/ch
 It makes one class called "API check" with 9 students and leaves its machines
 running, because the API has no route that removes a class. Clear them after.
 """
+from concurrent.futures import ThreadPoolExecutor
 import asyncio,json,os,sys,time,requests,websockets
 B=os.environ.get('CLASSFORK_URL','http://127.0.0.1:3000').rstrip('/'); W=B.replace('http','ws',1); PW=os.environ['TEACHER_PASSWORD']
 failed=[]
@@ -69,7 +70,7 @@ async def main():
     except Exception: pass
     ok('student typed on',b'still' in got); ok('student cannot see copy',await code(f'/machines/{d}/terminal',a)==4003)
     ok('delete copy',P(T,'DELETE',f'/machines/{d}').status_code==204 and wait(lambda:cv()['debugs']==[],60),cv()['debugs']); ok('delete student refused',P(T,'DELETE',f'/machines/{am}').status_code==403)
-    n=[P(a,'POST',f'/machines/{am}/reset').status_code for _ in range(5)]; ok('reset x5 one works',n.count(202)==1 and n.count(409)==4,n)
+    n=list(ThreadPoolExecutor(5).map(lambda _:requests.post(B+f'/api/machines/{am}/reset',cookies=a.cookies.get_dict()).status_code,range(5))); ok('reset x5 one works',n.count(202)==1 and n.count(409)==4,n)
     try:
         while True: await asyncio.wait_for(t.recv(),60)
     except websockets.ConnectionClosed as e: ok('old terminal 4009',e.rcvd and e.rcvd.code==4009,e)

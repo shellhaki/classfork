@@ -18,12 +18,15 @@ type Fake struct {
 	Fails float64
 	mu    sync.Mutex
 
-	alive map[string]bool
+	alive  map[string]bool
+	shells map[string][]context.CancelFunc
 }
 
 var _ machines.Machines = (*Fake)(nil)
 
-func NewFake(fails float64) *Fake { return &Fake{Fails: fails, alive: map[string]bool{}} }
+func NewFake(fails float64) *Fake {
+	return &Fake{Fails: fails, alive: map[string]bool{}, shells: map[string][]context.CancelFunc{}}
+}
 func (f *Fake) make(ctx context.Context) (machines.Ref, error) {
 	select {
 	case <-time.After(time.Duration(300+rand.IntN(900)) * time.Millisecond):
@@ -67,10 +70,17 @@ func (f *Fake) ForkForTeacher(ctx context.Context, _ machines.Ref, _ string) (ma
 	return f.make(ctx)
 }
 
+// Removing a machine ends its shells first, and its disks and network take a
+// little longer, as on virtax.
 func (f *Fake) RemoveMachine(_ context.Context, ref machines.Ref) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	delete(f.alive, ref.Machine)
+	for _, stop := range f.shells[ref.Machine] {
+		stop()
+	}
+	delete(f.shells, ref.Machine)
+	f.mu.Unlock()
+	time.Sleep(50 * time.Millisecond)
 	return nil
 }
 
@@ -87,6 +97,9 @@ func (f *Fake) ReadMemory(context.Context) (machines.Memory, error) {
 func (f *Fake) OpenShell(ctx context.Context, ref machines.Ref, _, _ uint32, out io.Writer) (machines.Shell, error) {
 	fmt.Fprint(out, "Fake terminal\r\n$ ")
 	ctx, stop := context.WithCancel(ctx)
+	f.mu.Lock()
+	f.shells[ref.Machine] = append(f.shells[ref.Machine], stop)
+	f.mu.Unlock()
 	return &fakeShell{ctx, stop, out}, nil
 }
 
