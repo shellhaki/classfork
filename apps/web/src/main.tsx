@@ -13,7 +13,7 @@ import { Notice } from "./ui";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {import.meta.env.VITE_FAKE === "1" && (
-      <p className="fixed right-2 bottom-2 z-10 rounded-lg bg-ink px-2 py-1 text-sm text-canvas">
+      <p className="fixed right-2 bottom-2 z-10 rounded-lg bg-ink px-2 py-1 text-sm text-white">
         Fake data: machines and memory are invented
       </p>
     )}
