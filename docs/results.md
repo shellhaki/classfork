@@ -1,5 +1,39 @@
 # Results
 
+## 2048 by forking, on classfork-vm (boxd 16 vCPU / 32 GiB), 2027-01-01
+
+`cmd/futures` on the server itself, with virtax 0.1.24 and 1 CPU and 1 GiB for
+each machine: `./futures -rounds 120 -wide 24`. Two runs, one after the other.
+The second used `-record`, and its recording is `docs/futures-run.jsonl.gz`.
+
+| | first run | second run, recorded |
+|---|---|---|
+| reached 2048 | yes | yes |
+| generations | 51 | 49 |
+| forks | 1,224 | 1,176 |
+| failed forks | 0 | 0 |
+| went back to an earlier moment | 0 times | 0 times |
+| time | 267 s | 257 s |
+| server RAM in use, first sample | 1705 MiB | 2140 MiB |
+| server RAM in use, peak | 3010 MiB | 3221 MiB |
+
+- The game's process ID and start time never changed from the first machine to
+  the last. The program checks the best fork of each generation and stops if
+  they differ.
+- Afterwards only the template machine, its point and its network were left.
+- Going back to an earlier moment was not needed, so on a real server it is
+  not tested. The tests cover it with real game processes and no machines.
+
+### A class of 24
+
+The web app on the same server, for the clips in the video. All 24 students
+were live 2.7 s after the teacher confirmed, as seen by the teacher's browser.
+One fork took 0.4 to 0.6 s. The teacher's counter said 49 and a student who
+joined later read 50. The phone in the video is a browser with a phone's
+screen size. The app was reached through a tunnel, so pages say `localhost`.
+
+---
+
 ## virtax on classfork-staging (boxd 4 vCPU / 16 GB), 2026-12-28
 
 Server: boxd machine `classfork-staging`, 4 vCPU (AMD EPYC), 15.6 GiB RAM,

@@ -1,4 +1,6 @@
-# Video shot list
+# First video shot list
+
+This was the plan for a video recorded by hand. The final video is linked in the README.
 
 At most 3 minutes. Record on the real server, never with fake machines. Say numbers only from `docs/results.md`, or read them off the live screen.
 

@@ -82,7 +82,9 @@ is only for the server itself or a private network.
 | Network | Create, List, Remove | Get, Update |
 | Cluster | Nodes, Events (through Machine.Until) | Join, Drain, Exclude, Include, Leave, Node, Undrain, Leadership, Version, Pool, Totals |
 
-Tested against virtax's fake control server, not yet against a real cluster.
+Tested against virtax's fake control server. Classfork, `cmd/bench` and
+`cmd/futures` in this repository also run on it against real virtax 0.1.24
+servers. Their results are in `docs/results.md`.
 
 ## Failures
 
