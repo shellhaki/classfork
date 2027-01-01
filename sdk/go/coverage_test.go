@@ -3,6 +3,7 @@ package virtax
 import (
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -111,7 +112,7 @@ func TestReadmeCompiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mod := "module readmeexample\n\ngo 1.27.0\n\nrequire github.com/shellhaki/classfork/sdk/go v0.1.0\n\nreplace github.com/shellhaki/classfork/sdk/go => " + here + "\n"
+		mod := "module readmeexample\n\ngo 1.27.0\n\nrequire github.com/shellhaki/classfork/sdk/go v0.1.0\n\nreplace github.com/shellhaki/classfork/sdk/go => " + strconv.Quote(here) + "\n"
 		if err := os.WriteFile(dir+"/go.mod", []byte(mod), 0o644); err != nil {
 			t.Fatal(err)
 		}

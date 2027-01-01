@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import type { MachineState } from "@classfork/shared";
+import type { MachineState, MachineView } from "@classfork/shared";
 import { Blocks } from "./Blocks";
 import { Mark } from "./Mark";
 import { CallFailed } from "./api";
@@ -49,6 +49,9 @@ export function Field({ label, className = "", ...rest }: ComponentProps<"input"
 export function Problem({ text }: { text: string }) {
   return <p role="alert" className={text ? "text-sm font-medium text-alarm" : "sr-only"}>{text}</p>;
 }
+
+// A live machine without a fork time is the old one: its last reset failed.
+export const resetFailed = (m: MachineView) => m.state === "live" && m.kind !== "debug" && m.forkMs === null;
 
 const LAMP: Record<MachineState, string> = {
   waiting: "bg-[#8b8179]", live: "bg-[#0c8a5f]", forking: "bg-orange animate-pulse motion-reduce:animate-none",

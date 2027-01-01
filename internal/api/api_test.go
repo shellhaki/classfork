@@ -11,6 +11,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -556,5 +557,103 @@ func TestPasswordsAndCodes(t *testing.T) {
 	}
 	if mayUse([]Session{{Role: "student"}}, machine{}) {
 		t.Error("a student without a machine may use nothing")
+	}
+}
+
+func TestFailedResetKeepsTheOldMachine(t *testing.T) {
+	r := setup(t)
+	teacher := r.teacher()
+	c := teacher.class()
+	ada, id := r.join(c.Code, "Ada")
+	teacher.want(202, "POST", "/classes/"+c.ID+"/fork", `{"replace":true}`)
+	r.settle(c.ID)
+	mine := ada.open("/machines/" + id + "/terminal")
+	if _, err := until(mine, "Fake terminal"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.s.one(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r.fake.Fails = 1
+	ada.want(202, "POST", "/machines/"+id+"/reset", "")
+	teacher.want(202, "POST", "/machines/"+c.Teacher.ID+"/reset", "")
+	after := r.settle(c.ID)
+	for _, m := range []MachineView{after.Students[0], after.Teacher} {
+		if m.State != "live" || m.ForkMs != nil {
+			t.Errorf("%s after a failed reset: %+v", m.Owner, m)
+		}
+	}
+	if now, err := r.s.one(id); err != nil || now.ref != before.ref {
+		t.Error("the student's machine changed:", now, err)
+	}
+	if _, err := until(ada.open("/machines/"+id+"/terminal"), "Fake terminal"); err != nil {
+		t.Error("the old machine must still open:", err)
+	}
+
+	r.fake.Fails = 0
+	ada.want(202, "POST", "/machines/"+id+"/reset", "")
+	if m := r.settle(c.ID).Students[0]; m.State != "live" || m.ForkMs == nil {
+		t.Errorf("the next reset must work: %+v", m)
+	}
+}
+
+func TestJoiningAgain(t *testing.T) {
+	r := setup(t)
+	c := r.teacher().class()
+	ada, id := r.join(c.Code, "Ada")
+	_, other := r.join(c.Code, "Ada") // somebody else with the same name
+	if other == id {
+		t.Fatal("two people share a machine")
+	}
+	again := func(password, name string) (StudentView, int) {
+		var me StudentView
+		code := ada.call("POST", "/join", fmt.Sprintf(`{"code":%q,"password":%q,"name":%q}`, c.Code, password, name), &me)
+		return me, code
+	}
+	if me, code := again("pass", "Ada"); code != 201 || me.Machine.ID != id {
+		t.Errorf("joining again must give the same machine: %d %+v", code, me)
+	}
+	if _, code := again("wrong", "Ada"); code != 401 {
+		t.Error("joining again still needs the password:", code)
+	}
+	if me, code := again("pass", "Bola"); code != 201 || me.Machine.ID == id {
+		t.Errorf("another person on this browser needs their own: %d %+v", code, me)
+	}
+}
+
+func TestStaticFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("apps/web/dist/assets", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"index.html": "the app", "assets/a.js": "code"} {
+		if err := os.WriteFile("apps/web/dist/"+name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := setup(t)
+	for _, want := range []struct {
+		path   string
+		status int
+		body   string
+		cache  string
+	}{
+		{"/", 200, "the app", "no-cache"},
+		{"/teach/abc", 200, "the app", "no-cache"},
+		{"/assets/a.js", 200, "code", "public, max-age=31536000, immutable"},
+		{"/assets/old.js", 404, "", ""}, // never the page: a browser would run it as code
+		{"/assets/", 404, "", ""},       // no list of files
+	} {
+		res, err := http.Get(r.web.URL + want.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != want.status || want.body != "" && string(body) != want.body || res.Header.Get("Cache-Control") != want.cache {
+			t.Errorf("%s: %d %q %q", want.path, res.StatusCode, body, res.Header.Get("Cache-Control"))
+		}
 	}
 }
