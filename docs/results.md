@@ -38,7 +38,7 @@ screen size. The app was reached through a tunnel.
 
 Server: boxd machine `classfork-staging`, 4 vCPU (AMD EPYC), 15.6 GiB RAM,
 Ubuntu 24.04, kernel `6.18.0-boxd6`, virtax 0.1.24 on one node. Every machine
-has 1 CPU and 1 GiB. Classfork commit `be31188`.
+has 1 CPU and 1 GiB. Classfork commit `ec0e083`.
 
 ### Benchmark
 
