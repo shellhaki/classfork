@@ -192,9 +192,9 @@ JSON in and out. Sign-in is an HttpOnly cookie (`cf_teacher` or `cf_student`), s
 - **Live messages carry the whole state.** Replace, never merge.
 - **Our machine `id` is stable.** A reset or a new class fork swaps the virtax machine behind it. virtax IDs never reach the browser.
 - **Fork class** freezes the teacher's machine as it is now and replaces every student's machine. It can be used again mid-lesson. One failed fork does not stop the others.
-- **Joining after a fork** gives that student a machine at once. Joining before it means `waiting`.
+- **Joining after a fork** gives that student a machine at once. Joining before it means `waiting`. Joining again from the same browser with the same name gives back the same machine.
 - **"I'm stuck"** only raises a flag. **Debug** makes the teacher a copy, and the student keeps working on the original.
-- **Reset** goes back to the last class fork. The new machine is made before the old one is removed.
+- **Reset** goes back to the last class fork. The new machine is made before the old one is removed. If that fails, the old one stays `live` and its `forkMs` is `null`.
 - Reset and Fork class erase student work, so the web always asks first.
 
 ## virtax facts that bite

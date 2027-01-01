@@ -17,6 +17,16 @@ const TeacherMachine = lazy(() => import("./TeacherMachine").then((m) => ({ defa
 if (location.pathname === "/" && new URLSearchParams(location.search).has("code"))
   history.replaceState(null, "", `/join${location.search}`);
 
+// After an update of the site, an open tab asks for files that are gone. Load
+// the new page, but not again and again when that does not help.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("reloaded") ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem("reloaded", String(Date.now()));
+  event.preventDefault();
+  location.reload();
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {import.meta.env.VITE_FAKE === "1" && (
