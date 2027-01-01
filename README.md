@@ -1,6 +1,6 @@
 # Classfork
 
-**Live: https://classfork.boxd.sh** · **[Video, under 3 minutes](https://github.com/shellhaki/classfork/releases/download/demo-video/classfork.mp4)**
+**[Watch the video, 88 seconds](https://github.com/shellhaki/classfork/releases/download/demo-video/classfork.mp4)**
 
 Classfork copies one live Linux machine to a whole class.
 
@@ -104,7 +104,7 @@ npm --prefix sdk/go/internal/faketest ci
 
 ## Run it on a real server
 
-On [boxd](https://boxd.sh), one command makes the machine, installs virtax, prepares the lesson and starts Classfork. It took 3 minutes for the live site.
+On [boxd](https://boxd.sh), one command makes the machine, installs virtax, prepares the lesson and starts Classfork. It took 3 minutes for our demo site, which is now switched off.
 
 ```bash
 ./infra/setup.sh my-classfork --new   # uses boxd credits while it runs

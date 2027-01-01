@@ -26,11 +26,11 @@ The second used `-record`, and its recording is `docs/futures-run.jsonl.gz`.
 
 ### A class of 24
 
-The web app on the same server, for the clips in the video. All 24 students
+The web app on the same server. All 24 students
 were live 2.7 s after the teacher confirmed, as seen by the teacher's browser.
 One fork took 0.4 to 0.6 s. The teacher's counter said 49 and a student who
-joined later read 50. The phone in the video is a browser with a phone's
-screen size. The app was reached through a tunnel, so pages say `localhost`.
+joined later read 50. The phone in that test was a browser with a phone's
+screen size. The app was reached through a tunnel.
 
 ---
 
