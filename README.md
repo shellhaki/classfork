@@ -1,6 +1,6 @@
 # Classfork
 
-**Live: https://classfork.boxd.sh**
+**Live: https://classfork.boxd.sh** · **[Video, under 3 minutes](https://github.com/shellhaki/classfork/releases/download/demo-video/classfork.mp4)**
 
 Classfork copies one live Linux machine to a whole class.
 
@@ -48,11 +48,23 @@ Our proof is a counter that lives only in a program's memory. The teacher's coun
 | [`internal/machines`](internal/machines) | lessons, student copies and debug copies, on top of the SDK |
 | [`internal/api`](internal/api) | classes, sign-in, live updates and terminals |
 | [`apps/web`](apps/web) | the web app (React) |
+| [`cmd/futures`](cmd/futures) | the 2048 search, on top of the SDK |
 | [`infra`](infra) | the lesson image, deploying, and tests for a real server |
 
 ## What is new
 
 **A Go SDK for virtax.** virtax has SDKs for TypeScript, Rust and Python, but none for Go. We wrote one, and Classfork runs on it. It covers machines, points, forks, disks, networks, internet rules, commands and interactive shells you can leave and join again. It never repeats a call that may already have worked. It is a separate Go module, so you can use it without Classfork. See its [README](sdk/go/README.md).
+
+**A search that forks a running computer.** [`cmd/futures`](cmd/futures) plays 2048 inside a virtax machine. The game cannot save or undo, so the program saves the whole computer: it freezes the machine while the game runs, forks it 24 times, plays on differently in every fork, keeps the best one and forks that one again. The forks never restart the game. They join the terminal it is already running in.
+
+On 1 January 2027 it reached 2048 after 49 generations and 1,176 forks, in 257 seconds on one server. No fork failed, and the game had the same process ID and start time from the first machine to the last. The server was promised 24 GiB for each generation and used 1.1 GiB more at the peak. Every move is in [`docs/futures-run.jsonl.gz`](docs/futures-run.jsonl.gz), and the video is drawn from that file.
+
+```bash
+# needs a virtax server with room for 25 machines of 1 GiB, and VIRTAX_API and VIRTAX_API_KEY
+go run ./cmd/futures -rounds 120 -wide 24
+```
+
+When every fork of a generation loses, the program goes back to an earlier frozen moment. Our tests cover that, but it was not needed in either full run on the real server.
 
 ## Numbers
 
