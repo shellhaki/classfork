@@ -83,7 +83,12 @@ MACHINES=fake go run ./cmd/api
 
 Open <http://localhost:3000> and create a class, then join it from a private window. The fake machines invent their memory figures.
 
-Tests: `go test -race ./...`
+Tests: `go test -race ./...`. The SDK is its own module, and its tests need virtax's fake server:
+
+```bash
+npm --prefix sdk/go/internal/faketest ci
+(cd sdk/go && go test -race ./...)
+```
 
 ## Run it on a real server
 

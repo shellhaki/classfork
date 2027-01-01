@@ -167,11 +167,24 @@ func New(ctx context.Context, db *sql.DB, m machines.Machines, hub *Hub, secure 
 			reject(w, missing)
 			return
 		}
+		built := strings.HasPrefix(r.URL.Path, "/assets/")
 		if f, e := dist.Open(r.URL.Path); e == nil {
+			info, e := f.Stat()
 			f.Close()
-			files.ServeHTTP(w, r)
+			if e == nil && !info.IsDir() {
+				if built { // the name changes with the content
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		if built {
+			http.NotFound(w, r)
 			return
 		}
+		// The page names the built files, so an old copy of it asks for files that are gone.
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, "apps/web/dist/index.html")
 	})
 	guard := http.NewCrossOriginProtection()
@@ -219,7 +232,7 @@ func (a *server) handle(w http.ResponseWriter, r *http.Request) (int, any, error
 			if strings.TrimSpace(b.Code) == "" {
 				return 0, nil, bad
 			}
-			v, e := a.join(w, strings.ToUpper(strings.TrimSpace(b.Code)), b.Password, b.Name)
+			v, e := a.join(w, r, strings.ToUpper(strings.TrimSpace(b.Code)), b.Password, b.Name)
 			if errors.Is(e, sql.ErrNoRows) && a.tooMany(r) {
 				return 0, nil, slowDown(w)
 			}
@@ -398,7 +411,26 @@ func (a *server) create(w http.ResponseWriter, r *http.Request, name, password s
 	return a.class(id)
 }
 
-func (a *server) join(w http.ResponseWriter, code, password, name string) (StudentView, error) {
+// joined finds the machine this browser already has in the class under this
+// name. Joining again must not cost the student their work, or the class a place.
+func (a *server) joined(r *http.Request, class, name string) (StudentView, bool, error) {
+	ss, e := Sessions(a.db, r)
+	if e != nil {
+		return StudentView{}, false, e
+	}
+	id := studentOf(ss)
+	if id == "" {
+		return StudentView{}, false, nil
+	}
+	v, in, e := a.student(id)
+	if errors.Is(e, sql.ErrNoRows) {
+		return StudentView{}, false, nil
+	}
+	same := in == class && (v.Name == name || strings.HasPrefix(v.Name, name+" ("))
+	return v, same && e == nil, e
+}
+
+func (a *server) join(w http.ResponseWriter, r *http.Request, code, password, name string) (StudentView, error) {
 	var v StudentView
 	var class, stored string
 	const open = "SELECT id,password FROM classes WHERE code=? AND ending=''"
@@ -406,6 +438,9 @@ func (a *server) join(w http.ResponseWriter, code, password, name string) (Stude
 		return v, e
 	}
 	if e := a.rightPassword(w, class, password, stored); e != nil {
+		return v, e
+	}
+	if v, ok, e := a.joined(r, class, name); ok || e != nil {
 		return v, e
 	}
 	tx, e := a.db.Begin()
