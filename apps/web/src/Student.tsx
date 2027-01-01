@@ -4,7 +4,7 @@ import type { StudentMessage, StudentView } from "@classfork/shared";
 import { api, CallFailed } from "./api";
 import { useLive } from "./live";
 import { FullPage, LiveTerminal } from "./Screen";
-import { AskFirst, Button, Notice, Problem, useAction } from "./ui";
+import { AskFirst, Button, Notice, Problem, resetFailed, useAction } from "./ui";
 
 export function Student() {
   const [me, setMe] = useState<StudentView | null>(null);
@@ -57,6 +57,7 @@ export function Student() {
         <div className="w-full empty:hidden">
           {isStuck && machine.state === "live" && <p role="status" className="rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-sun">Your teacher has been told. You can keep working.</p>}
           {!connected && <p role="status" className="text-sm">Connection lost. Reconnecting...</p>}
+          {resetFailed(machine) && !reset.error && <Problem text="The reset did not work. This is still your old machine, with your files." />}
           {(stuck.error || reset.error) && <Problem text={stuck.error || reset.error} />}
         </div>
       </header>

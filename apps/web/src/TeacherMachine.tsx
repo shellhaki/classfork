@@ -4,7 +4,7 @@ import type { MachineView } from "@classfork/shared";
 import { api } from "./api";
 import { useClass } from "./ClassPage";
 import { FullPage, LiveTerminal } from "./Screen";
-import { AskFirst, Button, Notice, Problem, useAction } from "./ui";
+import { AskFirst, Button, Notice, Problem, resetFailed, useAction } from "./ui";
 
 export function TeacherMachine() {
   const { view } = useClass();
@@ -79,6 +79,7 @@ function Machine({ machine }: { machine: MachineView }) {
         </div>
         <div className="w-full empty:hidden">
           {act.error && <Problem text={act.error} />}
+          {resetFailed(machine) && !act.error && <Problem text="The reset did not work. This is still the old machine." />}
           {!connected && <p role="status" className="text-sm">Connection lost. Reconnecting...</p>}
         </div>
       </header>

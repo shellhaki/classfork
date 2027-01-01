@@ -111,6 +111,11 @@ func (s *Service) replace(m machine, state string,
             vx_machine = ?, vx_network = ? WHERE id = ?`,
 			time.Since(started).Milliseconds(), next.Machine, next.Network, m.id)
 	}
+	if m.ref.Machine != "" && (state == "resetting" || m.kind == "teacher") {
+		// The old machine is removed only after a new one works, so it is still
+		// there with all its work. No fork time tells the web that this failed.
+		return s.save(m, "UPDATE machines SET state='live', fork_ms=NULL WHERE id=?", m.id)
+	}
 	return s.save(m, "UPDATE machines SET state = 'error', problem = ? WHERE id = ?",
 		"This machine could not be started. Press Reset to try again.", m.id)
 }
